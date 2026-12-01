@@ -6,6 +6,51 @@ This is separate from the Rust SDK's player/host admission lifecycle.
 
 ## Configuration
 
+Choose one Steam provider below. Both use the existing single-flight session
+renewal manager; neither handles joining-player Steam sessions.
+
+### Headless steamio provider
+
+The dependency comes from
+[`Jacoby6000/steam.py`, `fix/verifier-security`](https://github.com/Jacoby6000/steam.py/tree/fix/verifier-security).
+`pyproject.toml` and `uv.lock` pin commit `bb5b5bacc70232345e8a3d65227d93f143514962`, combining
+credential-log redaction, ticket cleanup, bounded multi-message decompression,
+and maintained dependencies. Python 3.11+ is required; the image uses 3.12.
+
+Provision a dedicated Steam account's refresh token through a separate trusted
+bootstrap. This backend does not extract desktop credentials or perform password
+login. Store the token alone in a regular file owned by the backend user, mode
+`0600`; mount that file read-only in containers. Do not commit it or put it in
+command arguments.
+
+```sh
+GAME_JOIN_AUDIENCE=https://browser.example
+GAME_JOIN_VERIFIER_STEAM_REFRESH_TOKEN_FILE=/run/secrets/verifier-steam-refresh-token
+GAME_JOIN_VERIFIER_PLAYFAB_ID=<dedicated-verifier-playfab-id>
+GAME_JOIN_VERIFIER_REFRESH_SECONDS=3600
+```
+
+Remove `GAME_JOIN_VERIFIER_STEAM_LIBRARY` and any static session setting. Check
+acquisition without printing the credential:
+
+```sh
+uv run python -m server_browser_backend.auth.steamio_login /run/secrets/verifier-steam-refresh-token
+```
+
+**Not yet live-validated:** steamio creates a legacy app authentication ticket,
+sent with `TicketIsServiceSpecific=false`. This is not the service-specific
+ticket used by the tested native provider. Title acceptance and reads after
+ticket revocation still need a provisioned account and live validation. Do not
+replace a working native deployment until that check passes. Token expiry,
+revocation, or Steam Guard intervention requires reprovisioning. No interactive
+prompt is permitted in the helper.
+
+Each acquisition connects to Steam, activates the app ticket, exchanges it for a
+PlayFab session with `CreateAccount=false`, revokes the ticket and closes Steam.
+The helper has a 30-second process deadline and discards all diagnostics.
+
+### Native Steam provider
+
 Use a dedicated Steam account already linked to Chivalry 2's PlayFab title.
 Sign that account into Steam on the backend machine.
 

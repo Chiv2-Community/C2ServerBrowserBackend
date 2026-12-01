@@ -1,0 +1,144 @@
+import asyncio
+import subprocess
+from contextlib import asynccontextmanager
+from unittest.mock import Mock
+
+import pytest
+
+from server_browser_backend.auth import steamio_login
+from server_browser_backend.auth.verifier_session import (
+    ManagedVerifierSession,
+    SessionUnavailable,
+)
+
+
+def test_token_file_is_private_bounded_and_not_a_symlink(tmp_path):
+    path = tmp_path / "refresh-token"
+    path.write_text("private-refresh\n")
+    path.chmod(0o600)
+    assert steamio_login._read_token(path) == "private-refresh"
+    for mode in (0o644, 0o660):
+        path.chmod(mode)
+        with pytest.raises(SessionUnavailable):
+            steamio_login._read_token(path)
+    path.chmod(0o600)
+    for content in ("", "x" * 16385, "token with whitespace"):
+        path.write_text(content)
+        with pytest.raises(SessionUnavailable):
+            steamio_login._read_token(path)
+    link = tmp_path / "link"
+    link.symlink_to(path)
+    with pytest.raises(OSError):
+        steamio_login._read_token(link)
+
+
+@pytest.mark.parametrize(
+    "output,accepted",
+    [
+        (b'{"SessionTicket":"private-ticket","PlayFabId":"ABC"}', True),
+        (b'{"SessionTicket":"private-ticket","PlayFabId":"DEF"}', False),
+        (b'{"SessionTicket":"","PlayFabId":"ABC"}', False),
+        (b"private-invalid", False),
+    ],
+)
+def test_child_uses_only_token_path_and_pins_account(
+    tmp_path, monkeypatch, output, accepted
+):
+    path = tmp_path / "token"
+    path.write_text("private-refresh")
+    run = Mock(return_value=subprocess.CompletedProcess([], 0, output))
+    monkeypatch.setattr(subprocess, "run", run)
+    provider = steamio_login.SteamioSessionLogin(path, "abc")
+    if accepted:
+        assert provider() == "private-ticket"
+    else:
+        with pytest.raises(SessionUnavailable) as error:
+            provider()
+        assert "private-" not in str(error.value)
+    assert "private-" not in repr(run.call_args)
+    assert run.call_args.kwargs["timeout"] == 30
+    assert run.call_args.kwargs["stdin"] is subprocess.DEVNULL
+    assert run.call_args.kwargs["stderr"] is subprocess.DEVNULL
+    assert "steamio_login" in run.call_args.args[0][2]
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_legacy_ticket_exchange_is_inside_activation_and_cleanup(
+    tmp_path, monkeypatch, fail
+):
+    import steam
+
+    events = []
+
+    class Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            events.append("exit")
+
+        async def login(self, *, refresh_token):
+            assert refresh_token == "private-refresh"
+            await asyncio.Event().wait()
+
+        async def wait_until_ready(self):
+            pass
+
+        def get_app(self, app_id):
+            assert app_id == 1824220
+            return self
+
+        @asynccontextmanager
+        async def create_authentication_ticket(self):
+            events.append("activate")
+            try:
+                yield b"ticket"
+            finally:
+                events.append("revoke")
+
+        async def close(self):
+            events.append("close")
+
+    def exchange(ticket, *, service_specific):
+        assert events == ["activate"]
+        assert ticket == b"ticket".hex()
+        assert service_specific is False
+        if fail:
+            raise OSError("private-error")
+        return {"SessionTicket": "session", "PlayFabId": "ABC"}
+
+    monkeypatch.setattr(steam, "Client", Client)
+    monkeypatch.setattr(steamio_login, "_exchange_ticket", exchange)
+    if fail:
+        with pytest.raises(OSError):
+            asyncio.run(steamio_login._login("private-refresh"))
+    else:
+        assert (
+            asyncio.run(steamio_login._login("private-refresh"))["PlayFabId"] == "ABC"
+        )
+    assert events == ["activate", "revoke", "close", "exit"]
+
+
+def test_backend_wires_headless_provider_lazily(tmp_path, monkeypatch):
+    import os
+    from server_browser_backend.main import create_default_app
+
+    for key in tuple(os.environ):
+        if key.startswith("GAME_JOIN_"):
+            monkeypatch.delenv(key)
+    path = tmp_path / "token"
+    path.touch()
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("GAME_JOIN_VERIFIER_STEAM_REFRESH_TOKEN_FILE", str(path))
+    monkeypatch.setenv("GAME_JOIN_VERIFIER_PLAYFAB_ID", "ABC")
+    monkeypatch.setenv("GAME_JOIN_AUDIENCE", "https://browser.example")
+    session = create_default_app().browser_api.game_join.verifier._session_ticket
+    assert isinstance(session, ManagedVerifierSession)
+    assert session._ticket is None
+    monkeypatch.setenv("GAME_JOIN_VERIFIER_STEAM_LIBRARY", str(path))
+    with pytest.raises(ValueError):
+        create_default_app()
+    monkeypatch.delenv("GAME_JOIN_VERIFIER_STEAM_LIBRARY")
+    monkeypatch.setenv("GAME_JOIN_VERIFIER_SESSION_TICKET", "static")
+    with pytest.raises(ValueError):
+        create_default_app()

@@ -34,38 +34,46 @@ class SteamSessionLogin:
         self._playfab_id = playfab_id.upper()
 
     def __call__(self) -> str:
-        try:
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "server_browser_backend.auth.steam_login",
-                    "--session-pipe",
-                    str(self._library),
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=30,
-                check=False,
-            )
-            if result.returncode or len(result.stdout) > 65536:
-                raise ValueError()
-            # Steam may write initialization diagnostics before our final line.
-            payload = json.loads(result.stdout.splitlines()[-1])
-            ticket = payload["SessionTicket"]
-            if payload["PlayFabId"] != self._playfab_id or not valid_session(ticket):
-                raise ValueError()
-            return ticket
-        except (
-            OSError,
-            subprocess.SubprocessError,
-            ValueError,
-            KeyError,
-            IndexError,
-            TypeError,
-        ):
-            raise SessionUnavailable("Verifier Steam login unavailable") from None
+        return _session_from_child(
+            "server_browser_backend.auth.steam_login",
+            self._library,
+            self._playfab_id,
+        )
+
+
+def _session_from_child(module: str, source: Path, playfab_id: str) -> str:
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                module,
+                "--session-pipe",
+                str(source),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+            check=False,
+        )
+        if result.returncode or len(result.stdout) > 65536:
+            raise ValueError()
+        # Steam may write initialization diagnostics before our final line.
+        payload = json.loads(result.stdout.splitlines()[-1])
+        ticket = payload["SessionTicket"]
+        if payload["PlayFabId"] != playfab_id or not valid_session(ticket):
+            raise ValueError()
+        return ticket
+    except (
+        OSError,
+        subprocess.SubprocessError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+    ):
+        raise SessionUnavailable("Verifier Steam login unavailable") from None
 
 
 class _Callback(ctypes.Structure):
@@ -148,38 +156,7 @@ def _login(library: str) -> dict:
             time.sleep(0.05)
         if ticket is None:
             raise SessionUnavailable()
-        request = urllib.request.Request(
-            "https://EBF8D.playfabapi.com/Client/LoginWithSteam",
-            data=json.dumps(
-                {
-                    "TitleId": "EBF8D",
-                    "CreateAccount": False,
-                    "SteamTicket": ticket,
-                    "TicketIsServiceSpecific": True,
-                }
-            ).encode(),
-            headers={"Content-Type": "application/json"},
-        )
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), _NoRedirect()
-        )
-        with opener.open(request, timeout=5) as response:
-            body = response.read(65537)
-            if response.status != 200 or len(body) > 65536:
-                raise SessionUnavailable()
-        payload = json.loads(body)
-        if type(payload.get("code")) is not int or payload["code"] != 200:
-            raise SessionUnavailable()
-        data = payload["data"]
-        if (
-            type(data) is not dict
-            or not valid_session(data.get("SessionTicket"))
-            or not isinstance(data.get("PlayFabId"), str)
-            or re.fullmatch(r"[0-9A-F]{1,64}", data["PlayFabId"]) is None
-            or data.get("NewlyCreated") is not False
-        ):
-            raise SessionUnavailable()
-        return {"SessionTicket": data["SessionTicket"], "PlayFabId": data["PlayFabId"]}
+        return _exchange_ticket(ticket, service_specific=True)
     finally:
         if handle:
             function(
@@ -187,6 +164,39 @@ def _login(library: str) -> dict:
                 [ctypes.c_void_p, ctypes.c_uint],
             )(user, handle)
         function("SteamAPI_Shutdown", [])()
+
+
+def _exchange_ticket(ticket: str, *, service_specific: bool) -> dict:
+    request = urllib.request.Request(
+        "https://EBF8D.playfabapi.com/Client/LoginWithSteam",
+        data=json.dumps(
+            {
+                "TitleId": "EBF8D",
+                "CreateAccount": False,
+                "SteamTicket": ticket,
+                "TicketIsServiceSpecific": service_specific,
+            }
+        ).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    with opener.open(request, timeout=5) as response:
+        body = response.read(65537)
+        if response.status != 200 or len(body) > 65536:
+            raise SessionUnavailable()
+    payload = json.loads(body)
+    if type(payload.get("code")) is not int or payload["code"] != 200:
+        raise SessionUnavailable()
+    data = payload["data"]
+    if (
+        type(data) is not dict
+        or not valid_session(data.get("SessionTicket"))
+        or not isinstance(data.get("PlayFabId"), str)
+        or re.fullmatch(r"[0-9A-F]{1,64}", data["PlayFabId"]) is None
+        or data.get("NewlyCreated") is not False
+    ):
+        raise SessionUnavailable()
+    return {"SessionTicket": data["SessionTicket"], "PlayFabId": data["PlayFabId"]}
 
 
 if __name__ == "__main__":
