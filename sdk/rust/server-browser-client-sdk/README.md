@@ -114,5 +114,8 @@ on each registration. Pause on registration loss without clearing replay state.
 
 The plugin supplies its local session, prepares native travel options, compares
 the claimed account with verified `sub`, and guards native identity setters.
-Background registration/key-refresh scheduling remains an integration concern.
+Use `Registration::new_with_admissions` to bind admission to accepted SDK lease
+state. Every registration fetches JWKS before publishing trust. The `run` driver
+also refreshes keys periodically and pauses admission on failure, shutdown, or
+cancellation. No response-observing transport adapter is required.
 See `docs/offline-game-admission.md` for configuration and runtime limitations.

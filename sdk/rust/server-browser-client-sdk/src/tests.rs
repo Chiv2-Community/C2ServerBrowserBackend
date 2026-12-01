@@ -35,6 +35,7 @@ struct Fake {
     sequence: Value<u32>,
     lifetime: Value<f64>,
     heartbeat: Value<f64>,
+    uuid_ids: Value<bool>,
     blocked: Mutex<Option<&'static str>>,
     entered: Notify,
     release: Notify,
@@ -55,12 +56,19 @@ impl Fake {
     }
     fn server(&self) -> ServerResponse {
         ServerResponse {
-            unique_id: self.sequence.get().to_string(),
+            unique_id: if self.uuid_ids.get() {
+                format!("18e532b1-6733-4b5a-9ffb-{:012x}", self.sequence.get())
+            } else {
+                self.sequence.get().to_string()
+            },
             last_heartbeat: self.heartbeat.get(),
             ..Default::default()
         }
     }
 }
+
+#[path = "registration_admission_tests.rs"]
+mod admissions;
 impl RegistrationTransport for Arc<Fake> {
     async fn register(
         &self,
