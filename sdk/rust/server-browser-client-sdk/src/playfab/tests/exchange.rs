@@ -61,7 +61,7 @@ fn fixture(
             assert!(!headers.contains("private-player-session"));
             assert!(!body.to_string().contains("private-player-session"));
             if index == 0 {
-                assert!(headers.starts_with("POST /api/v1/game-join-challenges "));
+                assert!(headers.starts_with("POST /api/v1/auth/challenge "));
                 assert_eq!(body["playfab_id"], "ABC");
                 respond(
                     &mut stream,
@@ -69,7 +69,7 @@ fn fixture(
                     &json!({"challenge_id":"c".repeat(43), "server_id":"server", "expires_at":2_000_000_000}),
                 );
             } else {
-                assert!(headers.starts_with("POST /api/v1/game-admissions "));
+                assert!(headers.starts_with("POST /api/v1/auth/token "));
                 respond(
                     &mut stream,
                     issue_status,
