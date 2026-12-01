@@ -522,7 +522,7 @@ requires-dist = [
     { name = "server-browser-fastapi", editable = "sdk/python/server-browser-fastapi" },
     { name = "server-browser-models", editable = "sdk/python/server-browser-models" },
     { name = "server-browser-server", editable = "sdk/python/server-browser-server" },
-    { name = "steamio", git = "https://github.com/Jacoby6000/steam.py.git?rev=bb5b5bacc70232345e8a3d65227d93f143514962" },
+    { name = "steamio", git = "https://github.com/Jacoby6000/steam.py.git?rev=b5f620aa3af2ae48b5b90f988300c57b3594107c" },
     { name = "uvicorn", specifier = ">=0.34,<1" },
 ]
 
@@ -2108,7 +2108,7 @@ wheels = [
 [[package]]
 name = "steamio"
 version = "1.2.0"
-source = { git = "https://github.com/Jacoby6000/steam.py.git?rev=bb5b5bacc70232345e8a3d65227d93f143514962#bb5b5bacc70232345e8a3d65227d93f143514962" }
+source = { git = "https://github.com/Jacoby6000/steam.py.git?rev=b5f620aa3af2ae48b5b90f988300c57b3594107c#b5f620aa3af2ae48b5b90f988300c57b3594107c" }
 dependencies = [
     { name = "aiohttp" },
     { name = "beautifulsoup4" },
