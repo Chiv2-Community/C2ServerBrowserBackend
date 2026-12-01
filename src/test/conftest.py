@@ -24,7 +24,7 @@ def app_factory(tmp_path, admin_key):
 
     def create(
         *,
-        signing_keys=None,
+        game_signing_keys=None,
         game_join=None,
         server_list=None,
         debug_mode=True,
@@ -48,7 +48,7 @@ def app_factory(tmp_path, admin_key):
                 ban_list=ban_list,
                 verified_list=verified_list,
                 policy=policy,
-                signing_keys=signing_keys,
+                game_signing_keys=game_signing_keys,
                 game_join=game_join,
                 show_registered_ips=expose_ips,
             ),

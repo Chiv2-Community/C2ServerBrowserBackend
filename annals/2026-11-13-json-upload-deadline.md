@@ -4,7 +4,7 @@
 - Status: implemented locally; uncommitted
 - Scope: JSON request ingestion, generated FastAPI runtime, HTTP timeout handling
 - Repository: C2ServerBrowserBackend, `git@github.com:Chiv2-Community/C2ServerBrowserBackend.git`
-- Branch: `feature/discord-auth`; recording HEAD: `866990d3b28058d5f8a0193f8af207c90d75b115`; no exact tag; nearest release tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`.
+- Recording HEAD: `866990d3b28058d5f8a0193f8af207c90d75b115`; no exact tag; nearest release tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`.
 - Source: compacted checkpoint of user and build assistant session `ses_e2fd4d988ffeEfPUe73w30m5Fd` through response `msg_1d87dfa83001icJT2nEa7ZreK1`; earlier conversation is incomplete. Related [PR #18](https://github.com/Chiv2-Community/C2ServerBrowserBackend/pull/18). Upload-deadline implementation and tests are uncommitted at recording; other implementation files also have pre-existing modifications.
 
 ## Decision and context

@@ -4,7 +4,7 @@
 - Status: implemented on branch; release unverified
 - Scope: verified and banned IP policy, listings and persistence
 - Repository: C2ServerBrowserBackend, `git@github.com:Chiv2-Community/C2ServerBrowserBackend.git`
-- Branch: `feature/discord-auth`; recording HEAD: `0b98dc7a1979ca06f9fec6cf0a9de89e29546858`; no exact tag; nearest release tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`. The implementation, documentation and tests described here are uncommitted.
+- Recording HEAD: `0b98dc7a1979ca06f9fec6cf0a9de89e29546858`; no exact tag; nearest release tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`. The implementation, documentation and tests described here are uncommitted.
 - Source: compacted checkpoint of user and build assistant session `ses_e2fd4d988ffeEfPUe73w30m5Fd`, through response `msg_1d872203f001LKrgdi0Unf78FJ`; earlier conversation is incomplete. Related [PR #18](https://github.com/Chiv2-Community/C2ServerBrowserBackend/pull/18); inclusion of these changes is unverified.
 
 ## Decision and context
@@ -17,7 +17,7 @@ For IP lists, writers within one application instance serialize changes and publ
 
 Policy changes can alter official flags without re-registration. Atomic replacement and immutable snapshots do not coordinate independent writers or multiple backend workers; the [operator documentation](../README.md) requires a private policy directory and a single writer instance. The tests in [policy security](../src/test/server_browser_backend/test_policy_security.py) cover concurrent adds, pre- and post-replacement failures, snapshot isolation and temporary-file symlink handling. This extends, rather than supersedes, the [mapped-IP identity boundaries](2026-11-13-player-count-and-mapped-ip-boundaries.md).
 
-The local CI artifact `/tmp/opencode/discord-auth-security-policy-ci.log` reports 500 passing tests, mypy success across 107 files and installed-wheel smoke success. The compatibility artifact reports 57 deterministic cases matching baseline `80e1fae0e635d6ae1619ab75ea87a9add50749ef` and five documented differences. These logs were inspected, not rerun; they do not prove the current working tree is identical to the tested tree. Remote CI, commit, release and deployment are unverified.
+The local CI artifact reports 500 passing tests, mypy success across 107 files and installed-wheel smoke success. The compatibility artifact reports 57 deterministic cases matching baseline `80e1fae0e635d6ae1619ab75ea87a9add50749ef` and five documented differences. These logs were inspected, not rerun; they do not prove the current working tree is identical to the tested tree. Remote CI, commit, release and deployment are unverified.
 
 Reconsider persistence and locking if multiple processes, external policy editors, shared filesystems or stronger crash-durability guarantees become requirements. Reconsider response consistency if clients require a single policy snapshot across an entire listing or registration operation. Original deliberation, production topology and observed production failures remain unknown.
 

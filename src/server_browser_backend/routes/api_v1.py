@@ -72,7 +72,6 @@ class BrowserApi(BaseApiV1Api):
         ban_list: IpList,
         verified_list: IpList,
         policy: RequestPolicy,
-        signing_keys: SigningKeys | None,
         show_registered_ips: Callable[[], bool],
         game_join: GameJoinService | None,
         game_signing_keys: SigningKeys | None = None,
@@ -81,12 +80,11 @@ class BrowserApi(BaseApiV1Api):
         self.ban_list = ban_list
         self.verified_list = verified_list
         self.policy = policy
-        self.signing_keys = signing_keys
         self.show_registered_ips = show_registered_ips
         self.game_join = game_join
         self.game_signing_keys = game_signing_keys
 
-    def game_join_jwks(self, request: RequestContext) -> ApiResponse[JwksResponse]:
+    def jwks(self, request: RequestContext) -> ApiResponse[JwksResponse]:
         keys = (
             self.game_signing_keys.get_jwks_response()
             if self.game_signing_keys
@@ -158,16 +156,8 @@ class BrowserApi(BaseApiV1Api):
         )
 
     def before_operation(self, request: RequestContext, operation_id: str) -> None:
-        if operation_id not in {"jwks", "game_join_jwks"}:
+        if operation_id != "jwks":
             self.policy.get_and_validate_ip(request)
-
-    def jwks(self, request: RequestContext) -> ApiResponse[JwksResponse]:
-        keys = (
-            self.signing_keys.get_jwks_response()
-            if self.signing_keys
-            else JwksResponse(keys=[])
-        )
-        return ApiResponse(keys, headers={"Cache-Control": "no-store"})
 
     def send_swagger(self, request: RequestContext) -> ApiResponse[str]:
         spec = files("server_browser_models").joinpath("openapi.yaml")

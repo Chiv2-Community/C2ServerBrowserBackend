@@ -4,7 +4,7 @@
 - Status: implemented on PR branch; release pending
 - Scope: server registration, metadata and MOTD selector resource limits
 - Repository: C2ServerBrowserBackend, `git@github.com:Chiv2-Community/C2ServerBrowserBackend.git`
-- Branch: `feature/discord-auth`; recording HEAD and implementation: `ca29f364f82a93fac05c659d5a4c25ea234ec328`; no exact tag; nearest release tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`. Working tree clean before this review.
+- Recording HEAD and implementation: `ca29f364f82a93fac05c659d5a4c25ea234ec328`; no exact tag; nearest release tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`. Working tree clean before this review.
 - Source: user and build assistant, session `ses_e2fd4d988ffeEfPUe73w30m5Fd`, through response `msg_1d85859900018DVXaLkWLqR9W7`; earlier conversation is compacted and incomplete. Related [PR #18](https://github.com/Chiv2-Community/C2ServerBrowserBackend/pull/18).
 
 ## Decision and context

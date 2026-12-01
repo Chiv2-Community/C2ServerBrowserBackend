@@ -13,7 +13,6 @@ def test_process_keys_are_fresh_and_do_not_need_a_keyring():
     first, second = SigningKeys(), SigningKeys()
     first_jwk = first.get_jwks_response().keys[0]
     second_jwk = second.get_jwks_response().keys[0]
-    assert first.path is second.path is None
     assert first_jwk.kid != second_jwk.kid
     assert first_jwk.n != second_jwk.n
     token, _ = first.issue_game_admission(
@@ -42,7 +41,6 @@ def test_service_restart_publishes_new_keys_and_new_registrations(
     for name in (
         "GAME_JOIN_AUDIENCE",
         "GAME_JOIN_VERIFIER_SESSION_TICKET",
-        "DISCORD_SIGNING_KEYRING",
     ):
         monkeypatch.delenv(name, raising=False)
     request = {
@@ -54,11 +52,11 @@ def test_service_restart_publishes_new_keys_and_new_registrations(
         "ports": {"game": 7777, "ping": 7778, "a2s": 7779},
     }
     with TestClient(create_default_app(), client=("127.0.0.1", 50000)) as first:
-        one = first.get("/api/v1/game-join-jwks.json")
+        one = first.get("/api/v1/auth/jwks.json")
         registration = first.post("/api/v1/servers", json=request).json()
         assert one.headers["cache-control"] == "no-store"
     with TestClient(create_default_app(), client=("127.0.0.1", 50000)) as second:
-        two = second.get("/api/v1/game-join-jwks.json")
+        two = second.get("/api/v1/auth/jwks.json")
         assert second.get("/api/v1/servers").json() == {"servers": []}
         fresh = second.post("/api/v1/servers", json=request).json()
     assert one.json()["keys"][0]["kid"] != two.json()["keys"][0]["kid"]

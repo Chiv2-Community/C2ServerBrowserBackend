@@ -20,20 +20,20 @@ sequenceDiagram
 
     H->>B: Register server
     B-->>H: Fresh registration UUID and lease
-    H->>B: Fetch current admission JWKS before admitting players
+    H->>B: GET /api/v1/auth/jwks.json before admitting players
     B-->>H: This backend process's public key
     loop Background key refresh
-        H->>B: Fetch admission JWKS
+        H->>B: GET /api/v1/auth/jwks.json
         B-->>H: Public signing keys
     end
 
     C->>P: Read account ID using local session
     C->>C: Generate secret S and hash(S)
-    C->>B: Begin challenge with account, target, origin, hash(S)
+    C->>B: POST /api/v1/auth/challenge with account, target, origin, hash(S)
     B->>B: Bind bounded challenge to active registration
     B-->>C: Challenge ID and registration UUID
     C->>P: Publish challenge-bound public commitment
-    C->>B: Complete challenge with challenge ID and S
+    C->>B: POST /api/v1/auth/token with challenge ID and S
     B->>B: Verify challenge lifetime and secret
     B->>P: Read public proof using independent verifier session
     P-->>B: Published account-control proof

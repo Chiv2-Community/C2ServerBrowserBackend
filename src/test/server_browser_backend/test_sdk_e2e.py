@@ -21,7 +21,7 @@ from openapi_schema_validator import OAS30Validator
 from server_browser_client import AsyncClient, Client
 from server_browser_models import models
 from server_browser_models.runtime import contract
-from server_browser_backend.auth.signing import SigningKeys, provision
+from server_browser_backend.auth.signing import SigningKeys
 from server_browser_backend.server_list import ServerList
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -104,10 +104,8 @@ def host(request):
 
 @pytest.fixture(params=[False, True], ids=["ordinary", "diagnostic"])
 def live_server(request, host, app_factory, tmp_path, heartbeat_timeout):
-    keyring = tmp_path / "signing.json"
-    provision(keyring)
     app = app_factory(
-        signing_keys=SigningKeys(keyring),
+        game_signing_keys=SigningKeys(),
         expose_ips=lambda: request.param,
         debug_mode=False,
         trusted_proxies=(),
@@ -168,7 +166,6 @@ async def exercise_python(client, server, admin_key):
 
     admin = {"x_chiv2_server_browser_admin_key": admin_key}
     assert (await call("jwks", models.JwksResponse)).keys
-    assert not (await call("game_join_jwks", models.JwksResponse)).keys
     await call(
         "issue_game_admission",
         models.StatusResponse,
@@ -455,14 +452,12 @@ def test_rust_client_against_python_server(rust_e2e_executable, live_server, adm
 def test_rust_offline_admission_from_python_signer(rust_e2e_executable, tmp_path):
     import time
     import jwt
-    from server_browser_backend.auth.signing import SigningKeys, provision
+    from server_browser_backend.auth.signing import SigningKeys
 
     package, executable = rust_e2e_executable
     if package != "server-browser-client-sdk":
         pytest.skip("handwritten admission verifier only")
-    path = tmp_path / "signing.json"
-    provision(path)
-    signing = SigningKeys(path)
+    signing = SigningKeys()
     issuer = "https://browser.example"
     server = "18e532b1-6733-4b5a-9ffb-1cd7838bc7e4"
     now = int(time.time())
@@ -475,12 +470,12 @@ def test_rust_offline_admission_from_python_signer(rust_e2e_executable, tmp_path
         for _ in range(2)
     ]
     claims = jwt.decode(valid[0], options={"verify_signature": False})
-    private, kid, _ = signing._load()
+    private, kid = signing._key, signing._kid
     invalid = []
     for changes in [
         {"iss": "https://other.example"},
         {"aud": "other"},
-        {"purpose": "discord"},
+        {"purpose": "invalid"},
         {"version": 1},
         {"sub": "not-a-playfab-id"},
         {"exp": now - 1},

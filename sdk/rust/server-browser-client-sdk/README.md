@@ -75,7 +75,7 @@ contain credentials. Lifecycle events/errors and manager Debug output omit keys
 and response bodies. Custom transports must preserve that secrecy boundary.
 
 Immutable registration metadata changes require stopping and constructing a new
-manager. This SDK does not implement game hooks, discovery, Discord verification,
+manager. This SDK does not implement game hooks, discovery,
 credential persistence, or authorization rules.
 
 ## Tests
@@ -91,7 +91,7 @@ the actual backend over IPv4/IPv6 loopback, with ordinary and diagnostic listing
 
 Opaque issuance/redemption is retired; no ticket store or online redemption
 helper remains.
-Discord sessions and legacy Matchmake tickets are not game proof.
+Legacy Matchmake tickets are not game proof.
 
 For signed admissions, use `admission::AdmissionVerifier` with the trusted backend
 issuer and a fresh registration UUID. Install JWKS snapshots outside login with

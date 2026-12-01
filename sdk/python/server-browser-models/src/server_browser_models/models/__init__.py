@@ -9,7 +9,6 @@ from server_browser_models.models.game_admission_response import GameAdmissionRe
 from server_browser_models.models.game_join_challenge_request import GameJoinChallengeRequest as GameJoinChallengeRequest
 from server_browser_models.models.game_join_challenge_response import GameJoinChallengeResponse as GameJoinChallengeResponse
 from server_browser_models.models.ip_list_request import IpListRequest as IpListRequest
-from server_browser_models.models.join_ticket_claims import JoinTicketClaims as JoinTicketClaims
 from server_browser_models.models.jwk import Jwk as Jwk
 from server_browser_models.models.jwks_response import JwksResponse as JwksResponse
 from server_browser_models.models.matchmake_request import MatchmakeRequest as MatchmakeRequest

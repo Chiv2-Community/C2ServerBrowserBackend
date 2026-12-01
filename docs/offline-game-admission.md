@@ -7,6 +7,17 @@ The client proves PlayFab control through a short-lived public commitment.
 Its reusable PlayFab session goes only to PlayFab. An independently provisioned
 backend verifier reads the commitment directly from PlayFab.
 
+## Endpoints
+
+- `POST /api/v1/auth/challenge`: begin an account-control challenge.
+- `POST /api/v1/auth/token`: complete the challenge and get a signed join ticket.
+- `GET /api/v1/auth/jwks.json`: fetch public admission verification keys.
+
+The former `/api/v1/game-join-challenges`, `/api/v1/game-admissions`, and
+`/api/v1/game-join-jwks.json` routes are removed. Upgrade clients and hosts together.
+
+## Signed admissions
+
 The backend issues a version-2 RS256 JWT:
 
 - `typ=unchained-game-join+jwt`, `purpose=unchained.game-join`.

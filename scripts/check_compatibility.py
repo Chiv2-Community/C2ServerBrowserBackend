@@ -179,7 +179,6 @@ def main() -> None:
             for name in ("ban_list", "verified_list"):
                 (config / f"{name}.txt").write_text("")
             environment = {**os.environ, "CONFIG_DIR": str(config), "ADMIN_KEY": "fixed-admin", "DEBUG_MODE": "false", "PROBE_KEY": str(key), "PYTHONPATH": str(checkout / "src")}
-            environment.pop("DISCORD_SIGNING_KEYRING", None)
             process = subprocess.run([str(interpreter), "-c", PROBE, mode], cwd=checkout, env=environment, capture_output=True, text=True)
             if process.returncode:
                 raise SystemExit(process.stderr)

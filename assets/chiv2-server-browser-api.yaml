@@ -10,8 +10,8 @@ paths:
     get:
       operationId: jwks
       tags: [ApiV1]
-      summary: Get public verification keys for Discord join tickets
-      description: Empty while Discord signing is unconfigured. Never contains private key material.
+      summary: Get public keys for offline game admission verification
+      description: Hosts preload and refresh these process-local keys outside login. Unknown keys fail closed without an inline fetch. Empty while game admission signing is unconfigured. Never contains private keys.
       responses:
         default: &ApiError
           description: API error; JSON request bodies exceeding x-max-json-body-bytes return 413. Uploads exceeding x-json-body-timeout-seconds return 408. Nesting beyond x-max-json-depth or invalid Unicode returns 400. Debug deployments may include an additional stack trace.
@@ -31,26 +31,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JwksResponse'
-  /api/v1/game-join-jwks.json:
-    get:
-      operationId: game_join_jwks
-      tags: [ApiV1]
-      summary: Get public keys for offline game admission verification
-      description: Hosts preload and refresh these keys outside login. Unknown keys fail closed without an inline fetch. Empty while game admission signing is unconfigured. Never contains private keys.
-      responses:
-        default: *ApiError
-        '200':
-          description: Current and retained game admission verification keys
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-                enum: [no-store]
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JwksResponse'
-  /api/v1/game-admissions:
+  /api/v1/auth/token:
     post:
       operationId: issue_game_admission
       tags: [ApiV1]
@@ -60,7 +41,7 @@ paths:
 
         Only `PlayFab` account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.
 
-        Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted. Discord is not included.
+        Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
       requestBody:
         required: true
         content:
@@ -80,7 +61,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GameAdmissionResponse'
-  /api/v1/game-join-challenges:
+  /api/v1/auth/challenge:
     post:
       operationId: begin_game_join_challenge
       tags: [ApiV1]
@@ -1194,37 +1175,3 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Jwk'
-    JoinTicketClaims:
-      description: Signed Discord identity for one live server registration. Not an OAuth or refresh credential.
-      type: object
-      required: [iss, sub, aud, purpose, auth_time, iat, nbf, exp, jti]
-      properties:
-        iss:
-          type: string
-          description: Fixed configured HTTPS issuer, compared exactly by validators.
-        sub:
-          type: string
-          description: Verified Discord snowflake as a decimal string, not an engine/platform ID.
-        aud:
-          type: string
-          description: '`urn:unchained:server:<registration UUID>`'
-        purpose:
-          type: string
-          enum: [unchained.join]
-        auth_time:
-          type: integer
-          format: int64
-          description: Original Discord authentication time; refresh never advances it.
-        iat:
-          type: integer
-          format: int64
-        nbf:
-          type: integer
-          format: int64
-        exp:
-          type: integer
-          format: int64
-          description: At most 60 seconds after issuance.
-        jti:
-          type: string
-          description: Single-use random UUID, consumed atomically by the game server.

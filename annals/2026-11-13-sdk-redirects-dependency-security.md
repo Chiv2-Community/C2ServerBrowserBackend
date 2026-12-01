@@ -4,7 +4,7 @@
 - Status: implemented in the uncommitted working tree; review and publication pending
 - Scope: generated Python SDK redirects and backend/mock dependency security
 - Repository: C2ServerBrowserBackend, `git@github.com:Chiv2-Community/C2ServerBrowserBackend.git`
-- Branch: `feature/discord-auth`; recording HEAD: `f1ce157e171cac4928f6557e3e6acc2aac0b9bab`; no exact tag; nearest release `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`.
+- Recording HEAD: `f1ce157e171cac4928f6557e3e6acc2aac0b9bab`; no exact tag; nearest release `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`.
 - Source: user and build assistant, session `ses_e2fd4d988ffeEfPUe73w30m5Fd`, through response `msg_1d85071370017fAEFJ7m71yC0r`. Earlier history is compacted and incomplete. Related [PR #18](https://github.com/Chiv2-Community/C2ServerBrowserBackend/pull/18), whose reported head at the source response was `1d3a1b9be658f0d120359941d9b76a6d307cdc0f`.
 
 ## Decision and evidence

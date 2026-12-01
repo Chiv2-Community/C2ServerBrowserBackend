@@ -184,7 +184,7 @@ pub async fn begin_game_join_challenge(
     game_join_challenge_request: models::GameJoinChallengeRequest,
 ) -> Result<models::GameJoinChallengeResponse, Error<BeginGameJoinChallengeError>> {
     let p_body_game_join_challenge_request = game_join_challenge_request;
-    let uri_str = format!("{}/api/v1/game-join-challenges", configuration.base_path);
+    let uri_str = format!("{}/api/v1/auth/challenge", configuration.base_path);
     let mut req_builder = configuration
         .client
         .request(reqwest::Method::POST, &uri_str);
@@ -364,64 +364,6 @@ pub async fn delete_server(
                     .map(DeleteServerError::DefaultResponse)
                     .or_else(|_| {
                         serde_json::from_str(&content).map(DeleteServerError::UnknownValue)
-                    })
-                    .ok()
-            }
-        };
-        Err(Error::ResponseError(Box::new(ResponseContent {
-            status,
-            content,
-            entity,
-        })))
-    }
-}
-
-/// Typed HTTP errors from [`game_join_jwks`].
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum GameJoinJwksError {
-    DefaultResponse(models::StatusResponse),
-    UnknownValue(serde_json::Value),
-}
-
-/// Get public keys for offline game admission verification
-///
-/// Hosts preload and refresh these keys outside login. Unknown keys fail closed without an inline fetch. Empty while game admission signing is unconfigured. Never contains private keys.
-///
-/// # Errors
-/// Returns a transport, decoding, or declared HTTP error.
-pub async fn game_join_jwks(
-    configuration: &configuration::Configuration,
-) -> Result<models::JwksResponse, Error<GameJoinJwksError>> {
-    let uri_str = format!("{}/api/v1/game-join-jwks.json", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = ContentType::from(content_type);
-    let content = resp.text().await?;
-
-    if !status.is_client_error() && !status.is_server_error() {
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::JwksResponse`"))),
-            ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::JwksResponse`")))),
-        }
-    } else {
-        let entity = {
-            {
-                serde_json::from_str(&content)
-                    .map(GameJoinJwksError::DefaultResponse)
-                    .or_else(|_| {
-                        serde_json::from_str(&content).map(GameJoinJwksError::UnknownValue)
                     })
                     .ok()
             }
@@ -722,7 +664,7 @@ pub enum IssueGameAdmissionError {
 
 /// Issue a signed game admission after `PlayFab` account-control verification
 ///
-/// Consumes the account-control challenge and independently reads the claimant's public `PlayFab` commitment.  Only `PlayFab` account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted. Discord is not included.
+/// Consumes the account-control challenge and independently reads the claimant's public `PlayFab` commitment.  Only `PlayFab` account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
 ///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.
@@ -731,7 +673,7 @@ pub async fn issue_game_admission(
     game_admission_request: models::GameAdmissionRequest,
 ) -> Result<models::GameAdmissionResponse, Error<IssueGameAdmissionError>> {
     let p_body_game_admission_request = game_admission_request;
-    let uri_str = format!("{}/api/v1/game-admissions", configuration.base_path);
+    let uri_str = format!("{}/api/v1/auth/token", configuration.base_path);
     let mut req_builder = configuration
         .client
         .request(reqwest::Method::POST, &uri_str);
@@ -783,9 +725,9 @@ pub enum JwksError {
     UnknownValue(serde_json::Value),
 }
 
-/// Get public verification keys for Discord join tickets
+/// Get public keys for offline game admission verification
 ///
-/// Empty while Discord signing is unconfigured. Never contains private key material.
+/// Hosts preload and refresh these process-local keys outside login. Unknown keys fail closed without an inline fetch. Empty while game admission signing is unconfigured. Never contains private keys.
 ///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.

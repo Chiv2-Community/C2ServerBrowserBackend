@@ -86,7 +86,7 @@ impl AdmissionVerifier {
         &self,
         client: &reqwest::Client,
     ) -> Result<JwksResponse, AdmissionError> {
-        let url = format!("{}/api/v1/game-join-jwks.json", self.issuer);
+        let url = format!("{}/api/v1/auth/jwks.json", self.issuer);
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             let mut response = client
                 .get(&url)

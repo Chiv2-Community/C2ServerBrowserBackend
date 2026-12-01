@@ -4,9 +4,9 @@
 - Status: implemented
 - Scope: application and Uvicorn console log formatting
 - Repository: C2ServerBrowserBackend, `git@github.com:Chiv2-Community/C2ServerBrowserBackend.git`
-- Recording branch: `feature/discord-auth`; HEAD: `006fbf075a65c0a249f39ba4a0adcaeac2cb0a95`; no exact tag; nearest tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`.
+- Recording HEAD: `006fbf075a65c0a249f39ba4a0adcaeac2cb0a95`; no exact tag; nearest tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`.
 - Implementation: `3e3a9a199ad6eb91a9a68882acb3439d90418945`; merged in [PR #17](https://github.com/Chiv2-Community/C2ServerBrowserBackend/pull/17) at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`.
-- Source: supplied compacted checkpoint of user and assistant session `ses_e2fd4d988ffeEfPUe73w30m5Fd`, through response `msg_1d820132c001KU0k9OpmUcTLG3`; earlier details are unavailable. Unrelated README and Discord documentation edits were uncommitted at recording and do not establish a change to this decision.
+- Source: supplied compacted checkpoint of user and assistant session `ses_e2fd4d988ffeEfPUe73w30m5Fd`, through response `msg_1d820132c001KU0k9OpmUcTLG3`; earlier details are unavailable. Unrelated documentation edits were uncommitted at recording and do not establish a change to this decision.
 
 ## Decision and evidence
 

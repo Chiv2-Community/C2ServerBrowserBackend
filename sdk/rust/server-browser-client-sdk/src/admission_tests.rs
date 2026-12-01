@@ -23,7 +23,7 @@ fn jwks_server(responses: Vec<(u16, Vec<u8>)>) -> (String, std::thread::JoinHand
             let size = stream.read(&mut request).unwrap();
             assert!(std::str::from_utf8(&request[..size])
                 .unwrap()
-                .starts_with("GET /api/v1/game-join-jwks.json "));
+                .starts_with("GET /api/v1/auth/jwks.json "));
             write!(
                 stream,
                 "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -202,7 +202,7 @@ fn rejects_invalid_claims_without_consuming_valid_token() {
     for (field, value) in [
         ("iss", json!("https://other.example")),
         ("aud", json!("other")),
-        ("purpose", json!("discord")),
+        ("purpose", json!("invalid")),
         ("version", json!(1)),
         ("version", json!("1")),
         ("sub", json!("not-a-playfab-id")),

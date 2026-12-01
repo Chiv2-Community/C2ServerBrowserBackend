@@ -13,7 +13,7 @@ from server_browser_models.models import JwksResponse, StatusResponse
 from server_browser_server.runtime import ApiResponse
 from server_browser_backend.application import Application
 from server_browser_backend.server_list import ServerList
-from server_browser_backend.auth.signing import SigningKeys, provision
+from server_browser_backend.auth.signing import SigningKeys
 
 REGISTRATION = {
     "name": "injected server", "description": "", "current_map": "Test Map",
@@ -32,7 +32,7 @@ def test_application_accepts_generated_interfaces_without_concrete_services():
     )
     application = Application(browser, compatibility, debug_mode=False)
     with TestClient(application) as client:
-        admission = client.post("/api/v1/game-admissions", json={"challenge_id": "a" * 43, "secret": "s" * 43})
+        admission = client.post("/api/v1/auth/token", json={"challenge_id": "a" * 43, "secret": "s" * 43})
         listing = client.post("/api/tbio/GetCurrentGames")
         specification = client.get("/api/v1/swagger.yaml")
     assert admission.status_code == 503
@@ -55,11 +55,9 @@ def test_api_implementations_share_the_injected_services(app):
 
 
 def test_applications_isolate_registrations_policy_keys_and_visibility(app_factory, admin_key, tmp_path):
-    provision(tmp_path / "first-signing.json")
-    provision(tmp_path / "second-signing.json")
-    first = app_factory(expose_ips=lambda: True, signing_keys=SigningKeys(tmp_path / "first-signing.json"))
-    second = app_factory(expose_ips=lambda: False, signing_keys=SigningKeys(tmp_path / "second-signing.json"))
-    assert first.browser_api.signing_keys.get_jwks_response() != second.browser_api.signing_keys.get_jwks_response()
+    first = app_factory(expose_ips=lambda: True, game_signing_keys=SigningKeys())
+    second = app_factory(expose_ips=lambda: False, game_signing_keys=SigningKeys())
+    assert first.browser_api.game_signing_keys.get_jwks_response() != second.browser_api.game_signing_keys.get_jwks_response()
     assert first.browser_api.ban_list.ip_list_path != second.browser_api.ban_list.ip_list_path
     assert first.browser_api.verified_list.ip_list_path != second.browser_api.verified_list.ip_list_path
 
@@ -85,8 +83,8 @@ def test_jwks_uses_the_constructed_signing_service(app_factory):
     second_tokens = Mock(spec=SigningKeys)
     first_tokens.get_jwks_response.return_value = JwksResponse(keys=[])
     second_tokens.get_jwks_response.return_value = JwksResponse(keys=[])
-    first = app_factory(signing_keys=first_tokens)
-    second = app_factory(signing_keys=second_tokens)
+    first = app_factory(game_signing_keys=first_tokens)
+    second = app_factory(game_signing_keys=second_tokens)
     with TestClient(first, client=("192.0.2.1", 50000)) as one, TestClient(second, client=("192.0.2.2", 50000)) as two:
         first_login = one.get("/api/v1/auth/jwks.json")
         second_login = two.get("/api/v1/auth/jwks.json")

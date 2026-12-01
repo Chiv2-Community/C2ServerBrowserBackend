@@ -34,8 +34,6 @@ The server can be configured using environment variables:
 - `MAX_REGISTERED_SERVERS_PER_IP`: Per-source-IP registration cap; defaults to 16.
   Both caps must be positive integers. Hosts sharing a public IP share its cap.
 - `CONFIG_DIR`: The directory where configuration files are stored (e.g. `allow_list.txt`, `ban_list.txt`).
-- `DISCORD_SIGNING_KEYRING`: Path to an explicitly provisioned persistent signing
-  keyring. Unset publishes an empty JWKS; an invalid configured path fails startup.
 - `UVICORN_HOST`: Listener address (default: `0.0.0.0`).
 - `UVICORN_PORT`: Listener port (default: `8080`).
 - `UVICORN_WORKERS`: Worker processes (default: `1`). Keep one worker while
@@ -63,13 +61,6 @@ fetch fresh JWKS on registration/re-registration; no game signing keyring needs
 provisioning.
 Resolve the [identity privacy checklist](docs/player-identity-privacy.md) before
 public deployment; no built-in retention/export/erasure workflow is provided.
-
-### Discord authentication (development)
-
-Discord signing/JWKS and internal session-storage foundations are available,
-but OAuth/session APIs and Discord-based game admission are not yet implemented. See
-[Discord authentication](docs/discord-auth.md) for provisioning, rotation,
-storage limits, and rollout gates.
 
 ### Logs
 

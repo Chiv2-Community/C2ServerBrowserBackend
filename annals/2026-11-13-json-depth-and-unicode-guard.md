@@ -4,7 +4,7 @@
 - Status: implemented on branch; release unverified
 - Scope: JSON request ingestion, generated FastAPI runtime, registry safety
 - Repository: C2ServerBrowserBackend, `git@github.com:Chiv2-Community/C2ServerBrowserBackend.git`
-- Branch: `feature/discord-auth`; recording HEAD: `429b0686586157bfe06a83ce8986eef6c598c8cb`; no exact tag; nearest release tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`. Implementation, contract, documentation and tests are uncommitted.
+- Recording HEAD: `429b0686586157bfe06a83ce8986eef6c598c8cb`; no exact tag; nearest release tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`. Implementation, contract, documentation and tests are uncommitted.
 - Source: compacted checkpoint of user and build assistant session `ses_e2fd4d988ffeEfPUe73w30m5Fd`, through response `msg_1d867eb49001TTRjzPF0q3JS2W`; earlier history is incomplete. Related [PR #18](https://github.com/Chiv2-Community/C2ServerBrowserBackend/pull/18); inclusion in the PR is not verified.
 
 ## Decision and context

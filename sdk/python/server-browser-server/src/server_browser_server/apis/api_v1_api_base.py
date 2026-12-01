@@ -32,10 +32,6 @@ class BaseApiV1Api(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def game_join_jwks(self, request: RequestContext) -> ApiResponse[JwksResponse] | ApiResponse[StatusResponse]:
-        raise NotImplementedError
-
-    @abstractmethod
     def issue_game_admission(self, request: RequestContext, *, game_admission_request: GameAdmissionRequest) -> ApiResponse[GameAdmissionResponse] | ApiResponse[StatusResponse]:
         raise NotImplementedError
 

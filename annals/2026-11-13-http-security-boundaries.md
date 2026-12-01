@@ -4,7 +4,7 @@
 - Status: implemented locally after source response
 - Scope: administrator credentials, forwarded headers, JSON request bodies
 - Repository: C2ServerBrowserBackend, `git@github.com:Chiv2-Community/C2ServerBrowserBackend.git`
-- Branch: `feature/discord-auth`; recording HEAD: `edcc93f337c0f6a87ca6e17eeef79a2fe39635d4`; no exact tag; nearest release tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`.
+- Recording HEAD: `edcc93f337c0f6a87ca6e17eeef79a2fe39635d4`; no exact tag; nearest release tag `v1.2.3` at `7b66edc60021cdbee8ffde64038b21c08f5a1d99`.
 - Source: user and build assistant, session `ses_e2fd4d988ffeEfPUe73w30m5Fd`, through response `msg_1d84b417a001mMFlXLJMugjY1q`. Earlier conversation is compacted and incomplete. Implementation and tests were uncommitted at the source response and when this review began.
 
 ## Decision and evidence

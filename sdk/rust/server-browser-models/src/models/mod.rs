@@ -18,8 +18,6 @@ pub mod game_join_challenge_response;
 pub use self::game_join_challenge_response::GameJoinChallengeResponse;
 pub mod ip_list_request;
 pub use self::ip_list_request::IpListRequest;
-pub mod join_ticket_claims;
-pub use self::join_ticket_claims::JoinTicketClaims;
 pub mod jwk;
 pub use self::jwk::Jwk;
 pub mod jwks_response;

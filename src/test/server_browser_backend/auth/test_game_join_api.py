@@ -14,16 +14,14 @@ from server_browser_backend.auth.game_identity import (
     VerifiedGameIdentity,
 )
 from server_browser_backend.auth.game_join import GameJoinService
-from server_browser_backend.auth.signing import SigningKeys, provision
+from server_browser_backend.auth.signing import SigningKeys
 
 
 @pytest.fixture
 def joining(app, browser, tmp_path):
     verifier = Mock(spec=PlayFabIdentityVerifier)
     verifier.verify.return_value = VerifiedGameIdentity("ABC123")
-    signing_path = tmp_path / "signing.json"
-    provision(signing_path)
-    signing = SigningKeys(signing_path)
+    signing = SigningKeys()
     browser.game_join = GameJoinService(
         browser.server_list,
         verifier,
@@ -50,6 +48,29 @@ def joining(app, browser, tmp_path):
 SECRET = "s" * 43
 
 
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("GET", "/api/v1/game-join-jwks.json"),
+        ("POST", "/api/v1/game-admissions"),
+        ("POST", "/api/v1/game-join-challenges"),
+    ],
+)
+def test_old_auth_routes_are_removed(app, method, path):
+    with TestClient(app) as client:
+        assert client.request(method, path).status_code == 404
+
+
+def test_jwks_is_public_even_for_banned_sources(joining, browser, admin_key):
+    client, _, _, _, _ = joining
+    browser.ban_list.add_all(admin_key, ["198.51.100.1"])
+    response = client.get("/api/v1/auth/jwks.json")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert len(response.json()["keys"]) == 1
+    assert client.get("/api/v1/servers").status_code == 403
+
+
 @pytest.fixture
 def signed_joining(joining, browser, tmp_path):
     return joining
@@ -57,7 +78,7 @@ def signed_joining(joining, browser, tmp_path):
 
 def admission(client, challenge):
     return client.post(
-        "/api/v1/game-admissions",
+        "/api/v1/auth/token",
         json={
             "challenge_id": challenge,
             "secret": SECRET,
@@ -77,7 +98,7 @@ def test_signed_admission_contains_only_verified_claims(signed_joining, caplog):
     assert response.headers["cache-control"] == "no-store"
     token = response.json()["ticket"]
     header = jwt.get_unverified_header(token)
-    jwks = client.get("/api/v1/game-join-jwks.json")
+    jwks = client.get("/api/v1/auth/jwks.json")
     assert jwks.headers["cache-control"] == "no-store"
     public = next(
         key
@@ -161,7 +182,7 @@ def test_admission_rejects_obsolete_or_credential_fields(signed_joining, extra):
     client, _, verifier, _, _ = signed_joining
     challenge = begin(client).json()["challenge_id"]
     response = client.post(
-        "/api/v1/game-admissions",
+        "/api/v1/auth/token",
         json={"challenge_id": challenge, "secret": SECRET, **extra},
     )
     assert response.status_code == 400
@@ -170,7 +191,7 @@ def test_admission_rejects_obsolete_or_credential_fields(signed_joining, extra):
 
 def begin(client, **changes):
     return client.post(
-        "/api/v1/game-join-challenges",
+        "/api/v1/auth/challenge",
         json={
             "playfab_id": "ABC123",
             "commitment": hashlib.sha256(SECRET.encode()).hexdigest(),
@@ -187,7 +208,7 @@ def issue(client, **changes):
     if challenge.status_code != 200:
         return challenge
     return client.post(
-        "/api/v1/game-admissions",
+        "/api/v1/auth/token",
         json={"challenge_id": challenge.json()["challenge_id"], "secret": SECRET},
     )
 
@@ -254,14 +275,14 @@ def test_bounded_verification_budget(joining):
     for _ in range(12):
         assert (
             client.post(
-                "/api/v1/game-admissions",
+                "/api/v1/auth/token",
                 json={"challenge_id": challenge, "secret": SECRET},
             ).status_code
             == 401
         )
     assert (
         client.post(
-            "/api/v1/game-admissions",
+            "/api/v1/auth/token",
             json={"challenge_id": challenge, "secret": SECRET},
         ).status_code
         == 429
@@ -273,7 +294,7 @@ def test_public_commitment_is_not_a_completion_secret(joining):
     client, service, verifier, _, _ = joining
     challenge = begin(client).json()
     response = client.post(
-        "/api/v1/game-admissions",
+        "/api/v1/auth/token",
         json={"challenge_id": challenge["challenge_id"], "secret": "a" * 43},
     )
     assert response.status_code == 401
@@ -285,8 +306,8 @@ def test_challenge_completion_replay_is_rejected(joining):
     client, _, verifier, _, _ = joining
     challenge = begin(client).json()["challenge_id"]
     body = {"challenge_id": challenge, "secret": SECRET}
-    assert client.post("/api/v1/game-admissions", json=body).status_code == 200
-    assert client.post("/api/v1/game-admissions", json=body).status_code == 401
+    assert client.post("/api/v1/auth/token", json=body).status_code == 200
+    assert client.post("/api/v1/auth/token", json=body).status_code == 401
     assert verifier.verify.call_count == 1
 
 
@@ -295,7 +316,7 @@ def test_audience_and_legacy_bearer_requests_are_rejected(joining):
     assert begin(client, audience="https://other.example").status_code == 401
     assert (
         client.post(
-            "/api/v1/game-admissions",
+            "/api/v1/auth/token",
             json={
                 "credential": "player-bearer",
                 "target_ip": "198.51.100.1",
@@ -312,7 +333,7 @@ def test_completion_rejects_extra_player_credential_field(joining):
     challenge = begin(client).json()["challenge_id"]
     assert (
         client.post(
-            "/api/v1/game-admissions",
+            "/api/v1/auth/token",
             json={
                 "challenge_id": challenge,
                 "secret": SECRET,
@@ -363,7 +384,7 @@ def test_challenge_binding_survives_network_io(joining, mutation):
 
         verifier.verify.side_effect = expire
     assert client.post(
-        "/api/v1/game-admissions", json={"challenge_id": challenge, "secret": SECRET}
+        "/api/v1/auth/token", json={"challenge_id": challenge, "secret": SECRET}
     ).status_code in (401, 404)
 
 

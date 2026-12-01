@@ -1,1 +1,1 @@
-"""Discord identity and join authentication services."""
+"""Game account-control and join authentication services."""

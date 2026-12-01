@@ -57,8 +57,8 @@ Callers own timeouts, redirects, proxy policy and source-IP binding. Generated
 configuration diagnostics are redacted. Generated errors may contain credentials
 or response bodies; do not log them.
 `server-browser-client` contains protocol bindings only. Registration, heartbeat,
-retry and cleanup policy belongs in `server-browser-client-sdk`. Game hooks and
-Discord verification remain consumer code.
+retry and cleanup policy belongs in `server-browser-client-sdk`. Game hooks
+remain consumer code.
 
 ## Rust build policy
 
@@ -108,4 +108,4 @@ cover registration, updates, scheduled heartbeat, cancellation and cleanup;
 deterministic Rust tests cover retry/recovery and ambiguous responses.
 
 Existing released tags are immutable; their workflows/artifacts are unchanged.
-No Discord service or hosted backend is needed for SDK tests.
+No hosted backend is needed for SDK tests.

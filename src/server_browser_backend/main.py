@@ -60,12 +60,6 @@ def create_default_app() -> Application:
         if verifier_session and audience
         else None
     )
-    signing_path = environ.get("DISCORD_SIGNING_KEYRING")
-    signing_keys = SigningKeys(Path(signing_path)) if signing_path is not None else None
-    if signing_keys is None:
-        logger.info(
-            "Discord signing is unconfigured; no join verification keys are published"
-        )
     motd_directory = Path(__file__).resolve().parent / "assets/motd"
     if not motd_directory.exists():
         motd_directory = Path(__file__).resolve().parents[2] / "assets/motd"
@@ -76,7 +70,6 @@ def create_default_app() -> Application:
             ban_list=ban_list,
             verified_list=verified_list,
             policy=policy,
-            signing_keys=signing_keys,
             show_registered_ips=show_registered_ips,
             game_join=game_join,
             game_signing_keys=game_signing,

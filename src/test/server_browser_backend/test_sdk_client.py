@@ -71,7 +71,6 @@ def test_all_generated_operations_round_trip(
 
             try:
                 assert (await call("jwks")).body.keys == []
-                assert (await call("game_join_jwks")).body.keys == []
                 from server_browser_models.models import GameAdmissionRequest
 
                 assert (
@@ -283,7 +282,7 @@ def test_request_preparation_preserves_configured_headers():
         base_url="http://example.test/prefix",
         default_headers=defaults,
     )
-    assert arguments["url"] == "http://example.test/prefix/api/v1/game-admissions"
+    assert arguments["url"] == "http://example.test/prefix/api/v1/auth/token"
     assert arguments["headers"]["content-type"] == "application/json"
     assert arguments["headers"]["x-trace"] == "original"
     arguments["headers"]["x-trace"] = "changed"

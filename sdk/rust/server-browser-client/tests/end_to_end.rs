@@ -119,7 +119,6 @@ async fn generated_client_against_python_backend() {
 }
 
 async fn check_disabled_game_admission(config: &Configuration, host: &str) {
-    assert!(success(api::game_join_jwks(config).await).keys.is_empty());
     status_error(
         api::issue_game_admission(
             config,

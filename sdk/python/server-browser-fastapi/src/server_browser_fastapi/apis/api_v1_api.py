@@ -34,14 +34,7 @@ def create_router(implementation: BaseApiV1Api) -> APIRouter:
         result = await run_in_threadpool(implementation.jwks, context)
         return render_response(result)
 
-    @router.api_route("/api/v1/game-join-jwks.json", methods=["GET"] + (["HEAD"] if "GET" == "GET" else []), operation_id="game_join_jwks", response_model=None)
-    async def game_join_jwks(request: Request) -> Response:
-        context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
-        await run_in_threadpool(implementation.before_operation, context, "game_join_jwks")
-        result = await run_in_threadpool(implementation.game_join_jwks, context)
-        return render_response(result)
-
-    @router.api_route("/api/v1/game-admissions", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="issue_game_admission", response_model=None)
+    @router.api_route("/api/v1/auth/token", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="issue_game_admission", response_model=None)
     async def issue_game_admission(request: Request) -> Response:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
         await run_in_threadpool(implementation.before_operation, context, "issue_game_admission")
@@ -49,7 +42,7 @@ def create_router(implementation: BaseApiV1Api) -> APIRouter:
         result = await run_in_threadpool(implementation.issue_game_admission, context, game_admission_request=game_admission_request)
         return render_response(result)
 
-    @router.api_route("/api/v1/game-join-challenges", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="begin_game_join_challenge", response_model=None)
+    @router.api_route("/api/v1/auth/challenge", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="begin_game_join_challenge", response_model=None)
     async def begin_game_join_challenge(request: Request) -> Response:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
         await run_in_threadpool(implementation.before_operation, context, "begin_game_join_challenge")
