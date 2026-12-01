@@ -26,9 +26,9 @@ BACKEND = "chivalry2_unofficial_server_browser_backend"
 SMOKE = """
 import sys
 from importlib.resources import files
-from server_browser_models.models import LoginRequest
+from server_browser_models.models import GameAdmissionRequest
 from server_browser_server.apis.api_v1_api_base import BaseApiV1Api
-assert LoginRequest.from_json({"token": "example"}).token == "example"
+assert GameAdmissionRequest.from_json({"challenge_id": "a" * 43, "secret": "s" * 43}).secret == "s" * 43
 assert not any(name.startswith("server_browser_backend") for name in sys.modules)
 assert files("server_browser_models").joinpath("py.typed").is_file()
 from importlib.util import find_spec
@@ -276,8 +276,8 @@ assert find_spec("uvicorn") is None
 """
             if package != "codegen":
                 probe += """
-from server_browser_models.models import LoginRequest
-assert LoginRequest.from_json({"token": "test"}).token == "test"
+from server_browser_models.models import GameAdmissionRequest
+assert GameAdmissionRequest.from_json({"challenge_id": "a" * 43, "secret": "s" * 43}).secret == "s" * 43
 assert find_spec("server_browser_codegen") is None
 """
             if package != "fastapi":
