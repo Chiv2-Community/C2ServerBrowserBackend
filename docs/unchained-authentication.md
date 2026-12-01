@@ -43,13 +43,14 @@ sequenceDiagram
 
     C->>H: Native browser or direct-IP join with admission
     H->>H: PreLogin verifies signature, claims and lease without consuming
-    H->>H: Native completion revalidates and atomically consumes jti
-    H->>H: Check live connection witness; assign verified PlayFab ID
+    H->>H: Login revalidates and atomically consumes jti before native login
+    H->>H: Native Login returns PlayerState; assign verified PlayFab ID
+    H->>H: Restrict native inactive-state restoration to that account
     H-->>C: Join accepted; authoritative PlayFab ID replicates
     Note over C,H: Client-originated ID changes and provider-token disclosure are blocked
 ```
 
-Failure to verify the challenge, proof, claims, lease, or live connection rejects
+Failure to verify the challenge, proof, claims, lease, or player initialization rejects
 admission. There is no alternate credential/ticket fallback. Cleanup is attempted
 after public proof publication even when issuance fails. The current plugin logs
 unconfirmed cleanup but still returns an issued admission; a public commitment
