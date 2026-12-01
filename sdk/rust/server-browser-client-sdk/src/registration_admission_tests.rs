@@ -130,3 +130,32 @@ async fn dropping_an_active_manager_pauses_its_shared_admission_state() {
     assert_eq!(state.verify(&probe()), Err(AdmissionError::KeysUnavailable));
     server.join().unwrap();
 }
+
+#[tokio::test]
+async fn driver_refresh_recovers_keys_without_replacing_the_verifier() {
+    let (issuer, server) = jwks_server(vec![503, 200]);
+    let mut fixture = fixture();
+    let state = attach(&mut fixture, issuer);
+    fixture.registration.poll().await.unwrap();
+    let original = state.verifier_for_refresh().unwrap();
+    assert_eq!(state.verify(&probe()), Err(AdmissionError::KeysUnavailable));
+    let control = RegistrationControl::default();
+    let driver = fixture.registration.run(&control, |_| {});
+    tokio::pin!(driver);
+    let recovered = async {
+        while state.verify(&probe()) != Err(AdmissionError::Rejected) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::select! {
+        result = &mut driver => panic!("driver stopped before refresh: {result:?}"),
+        result = tokio::time::timeout(Duration::from_secs(5), recovered) => {
+            result.unwrap();
+            assert!(Arc::ptr_eq(&original, &state.verifier_for_refresh().unwrap()));
+            control.cancel();
+            driver.await.unwrap();
+        }
+    }
+    assert_eq!(state.verify(&probe()), Err(AdmissionError::KeysUnavailable));
+    server.join().unwrap();
+}
