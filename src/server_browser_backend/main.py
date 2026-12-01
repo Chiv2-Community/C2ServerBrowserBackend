@@ -6,12 +6,8 @@ from os import environ
 from pathlib import Path
 
 from server_browser_backend.application import Application
-from server_browser_backend.auth.account_digests import AccountDigester
-from server_browser_backend.auth.eos_identity import EosConnectVerifier
-from server_browser_backend.auth.game_accounts import GameAccountStore
 from server_browser_backend.auth.game_identity import PlayFabIdentityVerifier
 from server_browser_backend.auth.game_join import GameJoinService
-from server_browser_backend.auth.game_join_tickets import GameJoinTicketStore
 from server_browser_backend.auth.signing import SigningKeys
 from server_browser_backend.env import show_registered_ips
 from server_browser_backend.ip_list import IpList
@@ -45,45 +41,11 @@ def create_default_app() -> Application:
     ban_list = IpList(admin_key, str(config_dir / "ban_list.txt"))
     verified_list = IpList(admin_key, str(config_dir / "verified_list.txt"))
     policy = RequestPolicy(ban_list, verified_list)
-    ticket_path = environ.get("GAME_JOIN_TICKET_DATABASE")
     verifier_session = environ.get("GAME_JOIN_VERIFIER_SESSION_TICKET")
     audience = environ.get("GAME_JOIN_AUDIENCE")
     game_signing_path = environ.get("GAME_JOIN_SIGNING_KEYRING")
     game_signing = SigningKeys(Path(game_signing_path)) if game_signing_path else None
-    account_path = environ.get("GAME_ACCOUNT_DATABASE")
-    if game_signing and not account_path:
-        raise ValueError(
-            "Signed game admission requires persistent GAME_ACCOUNT_DATABASE"
-        )
-    account_key_path = environ.get("GAME_ACCOUNT_HMAC_KEY_FILE")
-    if game_signing and not account_key_path:
-        raise ValueError("Signed game admission requires GAME_ACCOUNT_HMAC_KEY_FILE")
-    eos_settings = {
-        name: environ.get(variable, "")
-        for name, variable in {
-            "issuer": "EOS_CONNECT_ISSUER",
-            "client_id": "EOS_CONNECT_CLIENT_ID",
-            "product_id": "EOS_CONNECT_PRODUCT_ID",
-            "sandbox_id": "EOS_CONNECT_SANDBOX_ID",
-            "deployment_id": "EOS_CONNECT_DEPLOYMENT_ID",
-        }.items()
-    }
-    if (game_signing or any(eos_settings.values())) and not all(eos_settings.values()):
-        raise ValueError(
-            "Signed game admission requires all pinned EOS Connect trust settings"
-        )
-    eos = (
-        EosConnectVerifier(
-            issuer=eos_settings["issuer"],
-            client_id=eos_settings["client_id"],
-            product_id=eos_settings["product_id"],
-            sandbox_id=eos_settings["sandbox_id"],
-            deployment_id=eos_settings["deployment_id"],
-        )
-        if game_signing
-        else None
-    )
-    if (ticket_path or game_signing) and (not verifier_session or not audience):
+    if game_signing and (not verifier_session or not audience):
         raise ValueError(
             "Game join validation requires an independent verifier session and GAME_JOIN_AUDIENCE"
         )
@@ -91,19 +53,10 @@ def create_default_app() -> Application:
         GameJoinService(
             server_list,
             PlayFabIdentityVerifier(verifier_session or ""),
-            GameJoinTicketStore(Path(ticket_path)) if ticket_path else None,
             audience or "",
-            eos=eos,
             signing=game_signing,
-            accounts=(
-                GameAccountStore(
-                    Path(account_path), AccountDigester.load(Path(account_key_path))
-                )
-                if game_signing and account_path and account_key_path
-                else None
-            ),
         )
-        if ticket_path or game_signing
+        if game_signing
         else None
     )
     signing_path = environ.get("DISCORD_SIGNING_KEYRING")

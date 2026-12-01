@@ -12,12 +12,12 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// `GameAdmissionClaims` : RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose and version; validate all times and identity consistency; consume jti locally. Not an OAuth or refresh credential.
+/// `GameAdmissionClaims` : RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical PlayFab sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GameAdmissionClaims {
     #[serde(rename = "iss")]
     pub iss: String,
-    /// Must equal identities.playfab.
+    /// Verified canonical PlayFab account ID. No storefront identity or ownership is attested.
     #[serde(rename = "sub")]
     pub sub: String,
     /// Exact urn:unchained:server:<fresh registration UUID>; registrations must not be restored across process restarts.
@@ -27,8 +27,6 @@ pub struct GameAdmissionClaims {
     pub purpose: Purpose,
     #[serde(rename = "version")]
     pub version: i32,
-    #[serde(rename = "identities")]
-    pub identities: models::GameAdmissionIdentities,
     #[serde(rename = "iat")]
     pub iat: i64,
     #[serde(rename = "nbf")]
@@ -41,7 +39,7 @@ pub struct GameAdmissionClaims {
 }
 
 impl GameAdmissionClaims {
-    /// RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose and version; validate all times and identity consistency; consume jti locally. Not an OAuth or refresh credential.
+    /// RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical PlayFab sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
     #[must_use]
     #[allow(clippy::too_many_arguments)]
     pub const fn new(
@@ -50,7 +48,6 @@ impl GameAdmissionClaims {
         aud: String,
         purpose: Purpose,
         version: i32,
-        identities: models::GameAdmissionIdentities,
         iat: i64,
         nbf: i64,
         exp: i64,
@@ -62,7 +59,6 @@ impl GameAdmissionClaims {
             aud,
             purpose,
             version,
-            identities,
             iat,
             nbf,
             exp,

@@ -75,13 +75,13 @@ paths:
     post:
       operationId: issue_game_admission
       tags: [ApiV1]
-      summary: Issue a signed game admission after `PlayFab` and EOS proof verification
+      summary: Issue a signed game admission after PlayFab account-control verification
       description: |
-        Consumes the account-control challenge and verifies an EOS Connect ID token, not an EOS Auth token or access token.
+        Consumes the account-control challenge and independently reads the claimant's public PlayFab commitment.
 
-        After both proofs validate, atomically pins the first PlayFab/EOS PUID association and any verified Steam ID in persistent backend storage. Later conflicts, including an EOS or Steam ID pinned to another PlayFab account, are audited and rejected with HTTP 409, status account_mismatch and message "Account Mismatch". Matching attempts update the last-login timestamp; absent Steam IDs never erase a pin. Steam IDs added later must match the existing PlayFab/EOS pair and the provider's Steam mapping. Pins are trust on first use, not proof of provider-backed Epic/PlayFab linkage. Recovery is manual; rejected combinations never replace pins. Storage failures fail closed.
+        Only PlayFab account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.
 
-        RS256 admission JWTs are bound to one fresh server registration UUID and expire within 60 seconds and before the EOS proof expires. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted. Discord is not included.
+        Version-2 RS256 admission JWTs carry the verified PlayFab ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted. Discord is not included.
       requestBody:
         required: true
         content:
@@ -90,12 +90,6 @@ paths:
               $ref: '#/components/schemas/GameAdmissionRequest'
       responses:
         default: *ApiError
-        '409':
-          description: Independently verified identities conflict with a pinned account association; status account_mismatch and message Account Mismatch. No admission is issued.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Signed admission containing verified identities only
           headers:
@@ -139,11 +133,9 @@ paths:
     post:
       operationId: issue_game_join_ticket
       tags: [ApiV1]
-      summary: Complete a `PlayFab` account-control challenge and issue a single-use join ticket
-      description: |
-        Requires the private completion secret and a matching public proof read directly from `PlayFab` with the backend's independent verifier session.
-
-        Atomically consumes the challenge; never accepts a player session credential. Responses must not be cached.
+      summary: Retired opaque game join tickets
+      deprecated: true
+      description: Returns HTTP 410. Use signed game admissions; the backend stores no issued tickets.
       requestBody:
         required: true
         content:
@@ -167,11 +159,9 @@ paths:
     post:
       operationId: redeem_game_join_ticket
       tags: [ApiV1]
-      summary: Consume a game join ticket for an authenticated live registration
-      description: |
-        Requires the current registration key and unchanged registration source IP.
-
-        Rejects expired, replayed, wrong-server, wrong-account and old-generation tickets. Does not renew the registration lease. Responses must not be cached.
+      summary: Retired online game join redemption
+      deprecated: true
+      description: Returns HTTP 410. Hosts verify signed admissions and detect replay locally.
       parameters:
         - in: path
           name: server_id
@@ -697,45 +687,20 @@ paths:
                 $ref: '#/components/schemas/PlayfabMatchmakeResponse'
 components:
   schemas:
-    GamePlatformIdentity:
-      type: object
-      additionalProperties: false
-      required: [provider, id]
-      properties:
-        provider:
-          type: string
-          enum: [steam, eos]
-        id:
-          type: string
-          minLength: 1
-          maxLength: 64
-          description: Canonical Steam uint64 decimal string or EOS PUID; verified from EOS Connect sub and act, never copied from a client claim.
-    GameAdmissionIdentities:
-      type: object
-      additionalProperties: false
-      required: [playfab, eos_product_user_id, platform]
-      properties:
-        playfab:
-          type: string
-          minLength: 1
-          maxLength: 64
-          pattern: '^[0-9A-F]+$'
-        eos_product_user_id:
-          type: string
-          pattern: '^[0-9a-f]{32}$'
-        platform:
-          $ref: '#/components/schemas/GamePlatformIdentity'
     GameAdmissionClaims:
       type: object
       additionalProperties: false
-      description: RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose and version; validate all times and identity consistency; consume jti locally. Not an OAuth or refresh credential.
-      required: [iss, sub, aud, purpose, version, identities, iat, nbf, exp, jti]
+      description: RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical PlayFab sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
+      required: [iss, sub, aud, purpose, version, iat, nbf, exp, jti]
       properties:
         iss:
           type: string
         sub:
           type: string
-          description: Must equal identities.playfab.
+          description: Verified canonical PlayFab account ID. No storefront identity or ownership is attested.
+          minLength: 1
+          maxLength: 64
+          pattern: '^[0-9A-F]+$'
         aud:
           type: string
           description: Exact urn:unchained:server:<fresh registration UUID>; registrations must not be restored across process restarts.
@@ -744,10 +709,8 @@ components:
           enum: [unchained.game-join]
         version:
           type: integer
-          minimum: 1
-          maximum: 1
-        identities:
-          $ref: '#/components/schemas/GameAdmissionIdentities'
+          minimum: 2
+          maximum: 2
         iat:
           type: integer
           format: int64
@@ -763,7 +726,7 @@ components:
     GameAdmissionRequest:
       type: object
       additionalProperties: false
-      required: [challenge_id, secret, eos_id_token]
+      required: [challenge_id, secret]
       properties:
         challenge_id:
           type: string
@@ -772,12 +735,6 @@ components:
           type: string
           pattern: '^[A-Za-z0-9_-]{43}$'
           writeOnly: true
-        eos_id_token:
-          type: string
-          minLength: 1
-          maxLength: 16384
-          writeOnly: true
-          description: EOS Connect identity-only JWT from `EOS_Connect_CopyIdToken`. Not a reusable `PlayFab` session or EOS access token.
     GameAdmissionResponse:
       type: object
       required: [server_id, ticket, expires_at]

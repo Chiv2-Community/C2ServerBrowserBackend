@@ -31,11 +31,9 @@ fn keys() -> &'static (EncodingKey, Jwk) {
 
 fn claims() -> Value {
     json!({"iss": ISSUER, "aud": format!("urn:unchained:server:{SERVER}"),
-        "sub": "ABC123", "purpose": "unchained.game-join", "version": 1,
+        "sub": "ABC123", "purpose": "unchained.game-join", "version": 2,
         "iat": NOW, "nbf": NOW, "exp": NOW + 60,
-        "jti": "18e532b1-6733-4b5a-9ffb-1cd7838bc7e5",
-        "identities": {"playfab": "ABC123", "eos_product_user_id": "a".repeat(32),
-            "platform": {"provider": "steam", "id": "76561198000000001"}}})
+        "jti": "18e532b1-6733-4b5a-9ffb-1cd7838bc7e5"})
 }
 
 fn token(claims: &Value) -> String {
@@ -51,6 +49,56 @@ fn verifier() -> AdmissionVerifier {
         .replace_keys(JwksResponse::new(vec![keys().1.clone()]))
         .unwrap();
     verifier
+}
+
+#[test]
+fn early_verification_does_not_consume_or_bypass_final_validation() {
+    let verifier = verifier();
+    let ticket = token(&claims());
+    for _ in 0..2 {
+        assert_eq!(
+            verifier.validate_at(&ticket, NOW, false).unwrap().sub,
+            "ABC123"
+        );
+        assert!(verifier.state.lock().unwrap().consumed.is_empty());
+    }
+    assert_eq!(
+        verifier.validate_at(&ticket, NOW + 60, false),
+        Err(AdmissionError::Rejected)
+    );
+    assert!(verifier.consume_at(&ticket, NOW).is_ok());
+    assert_eq!(
+        verifier.validate_at(&ticket, NOW, false),
+        Err(AdmissionError::Replay)
+    );
+    assert_eq!(
+        verifier.consume_at(&ticket, NOW),
+        Err(AdmissionError::Replay)
+    );
+}
+
+#[test]
+fn early_verification_rechecks_keys_and_claims() {
+    let verifier = verifier();
+    for (field, value) in [
+        ("iss", json!("other")),
+        ("sub", json!("not-a-playfab-id")),
+        ("exp", json!(NOW)),
+    ] {
+        let mut bad = claims();
+        bad[field] = value;
+        assert_eq!(
+            verifier.validate_at(&token(&bad), NOW, false),
+            Err(AdmissionError::Rejected)
+        );
+    }
+    let ticket = token(&claims());
+    assert!(verifier.validate_at(&ticket, NOW, false).is_ok());
+    verifier.replace_keys(JwksResponse::new(vec![])).unwrap();
+    assert_eq!(
+        verifier.consume_at(&ticket, NOW),
+        Err(AdmissionError::KeysUnavailable)
+    );
 }
 
 #[test]
@@ -73,9 +121,9 @@ fn rejects_invalid_claims_without_consuming_valid_token() {
         ("iss", json!("https://other.example")),
         ("aud", json!("other")),
         ("purpose", json!("discord")),
-        ("version", json!(2)),
+        ("version", json!(1)),
         ("version", json!("1")),
-        ("sub", json!("DEF")),
+        ("sub", json!("not-a-playfab-id")),
         ("exp", json!(NOW)),
         ("exp", json!(NOW + 61)),
         ("iat", json!(NOW + 1)),
@@ -97,31 +145,21 @@ fn rejects_invalid_claims_without_consuming_valid_token() {
 }
 
 #[test]
-fn rejects_invalid_identity_claims() {
-    for (field, value) in [
-        ("playfab", json!("abc123")),
-        ("eos_product_user_id", json!("bad")),
-        ("platform", json!({"provider":"steam", "id":"0"})),
-        (
-            "platform",
-            json!({"provider":"steam", "id":"076561198000000001"}),
-        ),
-        (
-            "platform",
-            json!({"provider":"steam", "id":"18446744073709551616"}),
-        ),
-        ("platform", json!({"provider":"eos", "id":"b".repeat(32)})),
+fn requires_canonical_playfab_subject_only() {
+    for value in [
+        json!("abc123"),
+        json!(""),
+        json!("G"),
+        json!("A".repeat(65)),
     ] {
         let mut bad = claims();
-        bad["identities"][field] = value;
+        bad["sub"] = value;
         assert_eq!(
             verifier().consume_at(&token(&bad), NOW),
             Err(AdmissionError::Rejected)
         );
     }
-    let mut epic = claims();
-    epic["identities"]["platform"] = json!({"provider":"eos", "id":"a".repeat(32)});
-    assert!(verifier().consume_at(&token(&epic), NOW).is_ok());
+    assert!(verifier().consume_at(&token(&claims()), NOW).is_ok());
 }
 
 #[test]

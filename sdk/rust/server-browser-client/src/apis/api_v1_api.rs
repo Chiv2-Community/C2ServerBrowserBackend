@@ -716,14 +716,13 @@ pub async fn heartbeat(
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum IssueGameAdmissionError {
-    Status409(models::StatusResponse),
     DefaultResponse(models::StatusResponse),
     UnknownValue(serde_json::Value),
 }
 
-/// Issue a signed game admission after `PlayFab` and EOS proof verification
+/// Issue a signed game admission after PlayFab account-control verification
 ///
-/// Consumes the account-control challenge and verifies an EOS Connect ID token, not an EOS Auth token or access token.  After both proofs validate, atomically pins the first PlayFab/EOS PUID association and any verified Steam ID in persistent backend storage. Later conflicts, including an EOS or Steam ID pinned to another PlayFab account, are audited and rejected with HTTP 409, status account_mismatch and message \"Account Mismatch\". Matching attempts update the last-login timestamp; absent Steam IDs never erase a pin. Steam IDs added later must match the existing PlayFab/EOS pair and the provider's Steam mapping. Pins are trust on first use, not proof of provider-backed Epic/PlayFab linkage. Recovery is manual; rejected combinations never replace pins. Storage failures fail closed.  RS256 admission JWTs are bound to one fresh server registration UUID and expire within 60 seconds and before the EOS proof expires. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted. Discord is not included.
+/// Consumes the account-control challenge and independently reads the claimant's public PlayFab commitment.  Only PlayFab account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified PlayFab ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted. Discord is not included.
 ///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.
@@ -759,11 +758,7 @@ pub async fn issue_game_admission(
         }
     } else {
         let entity = {
-            if status.as_u16() == 409 {
-                serde_json::from_str(&content)
-                    .ok()
-                    .map(IssueGameAdmissionError::Status409)
-            } else {
+            {
                 serde_json::from_str(&content)
                     .map(IssueGameAdmissionError::DefaultResponse)
                     .or_else(|_| {
@@ -788,12 +783,13 @@ pub enum IssueGameJoinTicketError {
     UnknownValue(serde_json::Value),
 }
 
-/// Complete a `PlayFab` account-control challenge and issue a single-use join ticket
+/// Retired opaque game join tickets
 ///
-/// Requires the private completion secret and a matching public proof read directly from `PlayFab` with the backend's independent verifier session.  Atomically consumes the challenge; never accepts a player session credential. Responses must not be cached.
+/// Returns HTTP 410. Use signed game admissions; the backend stores no issued tickets.
 ///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.
+#[deprecated]
 pub async fn issue_game_join_ticket(
     configuration: &configuration::Configuration,
     game_join_ticket_request: models::GameJoinTicketRequest,
@@ -974,12 +970,13 @@ pub enum RedeemGameJoinTicketError {
     UnknownValue(serde_json::Value),
 }
 
-/// Consume a game join ticket for an authenticated live registration
+/// Retired online game join redemption
 ///
-/// Requires the current registration key and unchanged registration source IP.  Rejects expired, replayed, wrong-server, wrong-account and old-generation tickets. Does not renew the registration lease. Responses must not be cached.
+/// Returns HTTP 410. Hosts verify signed admissions and detect replay locally.
 ///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.
+#[deprecated]
 pub async fn redeem_game_join_ticket(
     configuration: &configuration::Configuration,
     server_id: &str,

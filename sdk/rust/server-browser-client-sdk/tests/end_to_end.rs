@@ -186,7 +186,7 @@ fn offline_admissions_from_python_signer() {
     for token in fixture["valid"].as_array().unwrap() {
         let token = token.as_str().unwrap();
         let claims = verifier.consume(token).unwrap();
-        assert_eq!(claims.identities.playfab, "ABC123");
+        assert_eq!(claims.sub, "ABC123");
         assert_eq!(verifier.consume(token), Err(AdmissionError::Replay));
     }
 }

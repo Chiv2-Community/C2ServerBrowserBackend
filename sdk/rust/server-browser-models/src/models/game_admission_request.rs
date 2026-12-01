@@ -18,19 +18,15 @@ pub struct GameAdmissionRequest {
     pub challenge_id: String,
     #[serde(rename = "secret")]
     pub secret: String,
-    /// EOS Connect identity-only JWT from `EOS_Connect_CopyIdToken`. Not a reusable `PlayFab` session or EOS access token.
-    #[serde(rename = "eos_id_token")]
-    pub eos_id_token: String,
 }
 
 impl GameAdmissionRequest {
     #[must_use]
     #[allow(clippy::too_many_arguments)]
-    pub const fn new(challenge_id: String, secret: String, eos_id_token: String) -> Self {
+    pub const fn new(challenge_id: String, secret: String) -> Self {
         Self {
             challenge_id,
             secret,
-            eos_id_token,
         }
     }
 }

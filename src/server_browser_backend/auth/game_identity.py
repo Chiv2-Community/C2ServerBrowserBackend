@@ -26,7 +26,6 @@ class GameIdentityUnavailable(Exception):
 @dataclass(frozen=True)
 class VerifiedGameIdentity:
     playfab_id: str
-    linked_steam_id: str | None = None
 
     def __post_init__(self):
         if (
@@ -35,13 +34,6 @@ class VerifiedGameIdentity:
         ):
             raise ValueError("Invalid PlayFab identity")
         object.__setattr__(self, "playfab_id", self.playfab_id.upper())
-        steam = self.linked_steam_id
-        if steam is not None and (
-            not isinstance(steam, str)
-            or re.fullmatch(r"[1-9][0-9]{0,19}", steam) is None
-            or int(steam) >= 2**64
-        ):
-            raise ValueError("Invalid linked Steam identity")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -123,7 +115,8 @@ class PlayFabIdentityVerifier:
         ):
             raise InvalidGameCredential("Invalid account-control proof")
         payload = self._call(
-            "GetUserData", {"PlayFabId": identity.playfab_id, "Keys": ["UnchainedJoin_v1"]}
+            "GetUserData",
+            {"PlayFabId": identity.playfab_id, "Keys": ["UnchainedJoin_v1"]},
         )
         try:
             data = payload["Data"]
@@ -143,41 +136,3 @@ class PlayFabIdentityVerifier:
             raise
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             raise GameIdentityUnavailable("Invalid game identity response") from None
-
-    def verify_steam_link(
-        self, identity: VerifiedGameIdentity, steam_id: str
-    ) -> VerifiedGameIdentity:
-        """Read the title's Steam association using the verifier's own session.
-
-        The caller must separately verify PlayFab control and the EOS proof that
-        supplied this Steam ID; neither a client claim nor this lookup is login.
-        """
-        try:
-            if steam_id is None:
-                raise ValueError()
-            linked = VerifiedGameIdentity(identity.playfab_id, steam_id)
-        except (ValueError, TypeError, AttributeError):
-            raise InvalidGameCredential("Invalid Steam identity") from None
-        payload = self._call("GetPlayFabIDsFromSteamIDs", {"SteamStringIDs": [steam_id]})
-        try:
-            pairs = payload["Data"]
-            if type(pairs) is not list:
-                raise ValueError()
-            if not pairs:
-                raise InvalidGameCredential("Steam account is not linked")
-            if len(pairs) != 1 or type(pairs[0]) is not dict:
-                raise ValueError()
-            pair = pairs[0]
-            if pair.get("SteamStringId") != steam_id:
-                raise ValueError()
-            playfab = pair.get("PlayFabId")
-            if playfab is None:
-                raise InvalidGameCredential("Steam account is not linked")
-            actual = VerifiedGameIdentity(playfab)
-            if actual.playfab_id != identity.playfab_id:
-                raise InvalidGameCredential("Steam and PlayFab accounts do not match")
-            return linked
-        except InvalidGameCredential:
-            raise
-        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
-            raise GameIdentityUnavailable("Invalid Steam identity response") from None

@@ -17,15 +17,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
 from uuid import UUID, uuid4
-from server_browser_backend.auth.eos_identity import VerifiedEosIdentity
 
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from server_browser_models.models import (
     GameAdmissionClaims,
-    GameAdmissionIdentities,
-    GamePlatformIdentity,
     JoinTicketClaims,
     Jwk,
     JwksResponse,
@@ -149,13 +146,12 @@ class SigningKeys:
         return JwksResponse(keys=keys)
 
     def issue_game_admission(
-        self, *, issuer: str, server_id: str, playfab_id: str, eos: VerifiedEosIdentity
+        self, *, issuer: str, server_id: str, playfab_id: str
     ) -> tuple[str, int]:
-        """Internal boundary: callers must verify both provider proofs first."""
+        """Internal boundary: callers must verify PlayFab account control first."""
         from urllib.parse import urlsplit
         from ipaddress import ip_address
         from server_browser_backend.auth.game_identity import VerifiedGameIdentity
-        import re
 
         parsed = urlsplit(issuer)
         try:
@@ -172,38 +168,19 @@ class SigningKeys:
             or parsed.fragment
             or issuer.endswith("/")
             or str(UUID(server_id)) != server_id
-            or not isinstance(eos, VerifiedEosIdentity)
-            or re.fullmatch(r"[0-9a-f]{32}", eos.product_user_id) is None
-            or eos.platform_provider not in {"eos", "steam"}
-            or eos.platform_provider == "eos"
-            and eos.platform_id != eos.product_user_id
-            or eos.platform_provider == "steam"
-            and (
-                re.fullmatch(r"[1-9][0-9]{0,19}", eos.platform_id) is None
-                or int(eos.platform_id) >= 2**64
-            )
         ):
             raise ValueError("Invalid verified game admission identity or issuer")
         identity = VerifiedGameIdentity(playfab_id)
         with provisioning_lock(self.path, shared=True):
             now = int(time.time())
-            expires = min(now + TICKET_SECONDS, eos.expires_at)
-            if expires <= now:
-                raise ValueError("Game admission proof expired")
+            expires = now + TICKET_SECONDS
             key, kid, _ = self._load()
             claims = GameAdmissionClaims(
                 iss=issuer,
                 sub=identity.playfab_id,
                 aud=f"urn:unchained:server:{server_id}",
                 purpose="unchained.game-join",
-                version=1,
-                identities=GameAdmissionIdentities(
-                    playfab=identity.playfab_id,
-                    eos_product_user_id=eos.product_user_id,
-                    platform=GamePlatformIdentity(
-                        provider=eos.platform_provider, id=eos.platform_id
-                    ),
-                ),
+                version=2,
                 iat=now,
                 nbf=now,
                 exp=expires,

@@ -174,7 +174,7 @@ async def exercise_python(client, server, admin_key):
         models.StatusResponse,
         503,
         game_admission_request=models.GameAdmissionRequest(
-            challenge_id="a" * 43, secret="s" * 43, eos_id_token="proof"
+            challenge_id="a" * 43, secret="s" * 43
         ),
     )
     assert yaml.safe_load(await call("send_swagger", str)) == contract()
@@ -224,7 +224,7 @@ async def exercise_python(client, server, admin_key):
     await call(
         "issue_game_join_ticket",
         models.StatusResponse,
-        503,
+        410,
         game_join_ticket_request=models.GameJoinTicketRequest(
             challenge_id="a" * 43, secret="s" * 43
         ),
@@ -232,7 +232,7 @@ async def exercise_python(client, server, admin_key):
     await call(
         "redeem_game_join_ticket",
         models.StatusResponse,
-        503,
+        410,
         **credentials,
         game_join_redemption_request=models.GameJoinRedemptionRequest(
             ticket="a" * 43, playfab_id="ABC"
@@ -480,7 +480,6 @@ def test_rust_client_against_python_server(rust_e2e_executable, live_server, adm
 def test_rust_offline_admission_from_python_signer(rust_e2e_executable, tmp_path):
     import time
     import jwt
-    from server_browser_backend.auth.eos_identity import VerifiedEosIdentity
     from server_browser_backend.auth.signing import SigningKeys, provision
 
     package, executable = rust_e2e_executable
@@ -497,9 +496,8 @@ def test_rust_offline_admission_from_python_signer(rust_e2e_executable, tmp_path
             issuer=issuer,
             server_id=server,
             playfab_id="ABC123",
-            eos=VerifiedEosIdentity("a" * 32, provider, platform, now + 300),
         )[0]
-        for provider, platform in [("steam", "76561198000000001"), ("eos", "a" * 32)]
+        for _ in range(2)
     ]
     claims = jwt.decode(valid[0], options={"verify_signature": False})
     private, kid, _ = signing._load()
@@ -508,8 +506,8 @@ def test_rust_offline_admission_from_python_signer(rust_e2e_executable, tmp_path
         {"iss": "https://other.example"},
         {"aud": "other"},
         {"purpose": "discord"},
-        {"version": 2},
-        {"sub": "DEF"},
+        {"version": 1},
+        {"sub": "not-a-playfab-id"},
         {"exp": now - 1},
         {"exp": now + 120},
         {"nbf": now + 120},

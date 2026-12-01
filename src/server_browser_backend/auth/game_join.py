@@ -11,31 +11,18 @@ import secrets
 from contextlib import contextmanager
 from dataclasses import dataclass
 from ipaddress import ip_address, IPv4Address, IPv6Address
-from typing import Callable, Iterator, TypeVar
+from typing import Iterator
 
 from server_browser_backend.auth.game_identity import (
     PlayFabIdentityVerifier,
     VerifiedGameIdentity,
 )
-from server_browser_backend.auth.game_join_tickets import (
-    GameJoinTicketStore,
-    GameJoinTicket,
-)
 from server_browser_backend.ip_address import canonical_address
 from server_browser_backend.server_list import ServerList
 from server_browser_backend.server_list import InvalidJoinRegistration
 from server_browser_backend.auth.game_identity import InvalidGameCredential
-from server_browser_backend.auth.game_join_tickets import GameJoinCapacity
 from server_browser_backend.auth.game_identity import GameIdentityUnavailable
-from server_browser_backend.auth.eos_identity import (
-    EosConnectVerifier,
-    VerifiedEosIdentity,
-)
 from server_browser_backend.auth.signing import SigningKeys
-from server_browser_backend.auth.game_accounts import GameAccountStore
-
-Proof = TypeVar("Proof")
-Issued = TypeVar("Issued")
 
 
 def account_proof(
@@ -72,30 +59,28 @@ class GameJoinRateLimited(Exception):
     pass
 
 
+class GameJoinCapacity(Exception):
+    pass
+
+
 class GameJoinService:
     def __init__(
         self,
         registry: ServerList,
         verifier: PlayFabIdentityVerifier,
-        tickets: GameJoinTicketStore | None,
         audience: str,
         *,
-        eos: EosConnectVerifier | None = None,
         signing: SigningKeys | None = None,
-        accounts: GameAccountStore | None = None,
     ):
         self.registry = registry
         self.verifier = verifier
-        self.tickets = tickets
-        self.eos = eos
         self.signing = signing
-        self.accounts = accounts
         if not audience or len(audience) > 2048 or "\0" in audience:
             raise ValueError("Invalid game join audience")
         self.audience = audience
         self.clock = time.time
         # Like the registry, pending challenges are process-local. Restart loses
-        # them safely; SQLite grants remain single-use across process restarts.
+        # them safely; issued JWTs are never retained by the backend.
         self._challenges: dict[str, GameJoinChallenge] = {}
         self._lock = threading.Lock()
         self._slots = threading.BoundedSemaphore(8)
@@ -190,79 +175,13 @@ class GameJoinService:
                     self._challenges[challenge_id] = challenge
                 return challenge
 
-    def issue(
-        self, source: str, challenge_id: str, secret: str
-    ) -> tuple[str, GameJoinTicket]:
-        tickets = self.tickets
-        if tickets is None:
-            raise GameIdentityUnavailable("Opaque game join tickets are disabled")
-        return self._complete(
-            source,
-            challenge_id,
-            secret,
-            lambda: None,
-            lambda challenge, identity, _: (
-                challenge.server_id,
-                tickets.issue(
-                    challenge.server_id,
-                    challenge.generation,
-                    VerifiedGameIdentity(identity.playfab_id),
-                ),
-            ),
-        )
-
     def issue_admission(
-        self, source: str, challenge_id: str, secret: str, eos_id_token: str
+        self, source: str, challenge_id: str, secret: str
     ) -> tuple[str, str, int]:
-        eos, signing, accounts = self.eos, self.signing, self.accounts
-        if eos is None or signing is None or accounts is None:
+        signing = self.signing
+        if signing is None:
             raise GameIdentityUnavailable("Signed game admissions are disabled")
 
-        def mint(
-            challenge: GameJoinChallenge,
-            identity: VerifiedGameIdentity,
-            platform: VerifiedEosIdentity,
-        ) -> tuple[str, str, int]:
-            if platform.expires_at <= int(time.time()):
-                raise InvalidGameCredential("EOS identity proof expired")
-            ticket, expires = accounts.admit(
-                identity,
-                platform,
-                lambda: signing.issue_game_admission(
-                    issuer=self.audience,
-                    server_id=challenge.server_id,
-                    playfab_id=identity.playfab_id,
-                    eos=platform,
-                ),
-            )
-            return challenge.server_id, ticket, expires
-
-        def verify_pair(identity: VerifiedGameIdentity, platform: VerifiedEosIdentity):
-            if platform.platform_provider == "steam":
-                return self.verifier.verify_steam_link(identity, platform.platform_id)
-            return identity
-
-        return self._complete(
-            source,
-            challenge_id,
-            secret,
-            lambda: eos.verify(eos_id_token),
-            mint,
-            verify_pair=verify_pair,
-        )
-
-    def _complete(
-        self,
-        source: str,
-        challenge_id: str,
-        secret: str,
-        verify_extra: Callable[[], Proof],
-        mint: Callable[[GameJoinChallenge, VerifiedGameIdentity, Proof], Issued],
-        *,
-        verify_pair: (
-            Callable[[VerifiedGameIdentity, Proof], VerifiedGameIdentity] | None
-        ) = None,
-    ) -> Issued:
         source_ip = canonical_address(ip_address(source))
         with self._admit(str(source_ip), "issue"):
             with self._lock:
@@ -284,14 +203,9 @@ class GameJoinService:
             ) as binding:
                 if binding != (challenge.server_id, challenge.generation):
                     raise InvalidJoinRegistration()
-            extra = verify_extra()
             identity = self.verifier.verify(challenge.playfab_id, challenge.proof)
             if identity.playfab_id != challenge.playfab_id:
                 raise InvalidGameCredential("Account-control identity mismatch")
-            if verify_pair is not None:
-                identity = verify_pair(identity, extra)
-                if identity.playfab_id != challenge.playfab_id:
-                    raise InvalidGameCredential("Account-control identity mismatch")
             # Re-resolve after HTTP. Registration and challenge consumption are
             # coordinated; concurrent completions can mint at most one grant.
             with self.registry.join_target(
@@ -307,16 +221,9 @@ class GameJoinService:
                             "Account-control challenge rejected"
                         )
                     del self._challenges[challenge_id]
-                return mint(challenge, identity, extra)
-
-    def redeem(
-        self, source: str, server_id: str, key: str, ticket: str, playfab_id: str
-    ) -> VerifiedGameIdentity:
-        if self.tickets is None:
-            raise GameIdentityUnavailable("Online game join redemption is disabled")
-        source_ip = canonical_address(ip_address(source))
-        with self._admit(str(source_ip), "redeem"):
-            with self.registry.join_registration(
-                server_id, key, source_ip
-            ) as generation:
-                return self.tickets.redeem(server_id, generation, ticket, playfab_id)
+                ticket, expires = signing.issue_game_admission(
+                    issuer=self.audience,
+                    server_id=challenge.server_id,
+                    playfab_id=identity.playfab_id,
+                )
+                return challenge.server_id, ticket, expires

@@ -143,39 +143,6 @@ impl<T: RegistrationTransport> Registration<T> {
     }
 }
 
-impl<C: Clock + Sync> Registration<HttpTransport, C> {
-    /// Redeem once with this manager's private registration credential.
-    /// Does not retry, renew the lease, or expose the registration key.
-    ///
-    /// # Errors
-    /// Returns an invalid lease for a different server, or a credential-safe failure.
-    pub async fn redeem_game_join_ticket(
-        &self,
-        server_id: &str,
-        request: models::GameJoinRedemptionRequest,
-    ) -> Result<models::GameJoinRedemptionResponse, SdkError> {
-        self.check_running()?;
-        let identity = self
-            .identity
-            .as_ref()
-            .filter(|identity| identity.id == server_id)
-            .ok_or(SdkError::InvalidLease)?;
-        server_browser_client::apis::api_v1_api::redeem_game_join_ticket(
-            self.transport.configuration(),
-            &identity.id,
-            &identity.key,
-            request,
-        )
-        .await
-        .map_err(|error| match error {
-            server_browser_client::apis::Error::ResponseError(response) => {
-                SdkError::Rejected(response.status.as_u16())
-            }
-            _ => SdkError::Rejected(503),
-        })
-    }
-}
-
 impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
     /// Construct a lifecycle manager using an injected monotonic clock.
     ///

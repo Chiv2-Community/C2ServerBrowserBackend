@@ -80,7 +80,7 @@ def test_all_generated_operations_round_trip(
                     await call(
                         "issue_game_admission",
                         game_admission_request=GameAdmissionRequest(
-                            challenge_id="a" * 43, secret="s" * 43, eos_id_token="proof"
+                            challenge_id="a" * 43, secret="s" * 43
                         ),
                     )
                 ).status == 503
@@ -130,7 +130,7 @@ def test_all_generated_operations_round_trip(
                             challenge_id="a" * 43, secret="s" * 43
                         ),
                     )
-                ).status == 503
+                ).status == 410
                 assert (
                     await call(
                         "redeem_game_join_ticket",
@@ -139,7 +139,7 @@ def test_all_generated_operations_round_trip(
                             ticket="a" * 43, playfab_id="ABC"
                         ),
                     )
-                ).status == 503
+                ).status == 410
                 update = await call(
                     "update",
                     **credentials,

@@ -4,7 +4,7 @@
 //! Unknown keys never trigger network work. Create a verifier for each fresh live
 //! registration; never restore registration UUIDs or clear replay state mid-lease.
 
-use crate::models::{game_platform_identity::Provider, GameAdmissionClaims, JwksResponse};
+use crate::models::{GameAdmissionClaims, JwksResponse};
 use base64::Engine;
 use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
 use std::{
@@ -147,6 +147,18 @@ impl AdmissionVerifier {
         Ok(())
     }
 
+    /// Authenticate an unspent admission without reserving or consuming it.
+    ///
+    /// Suitable for early ban checks. This does not authorize native completion:
+    /// callers must still call `consume`, which rechecks all claims and replay
+    /// state atomically. Concurrent previews may succeed for the same token.
+    ///
+    /// # Errors
+    /// Rejects invalid, expired, replayed tokens, stale keys, and exhausted bounds.
+    pub fn verify(&self, token: &str) -> Result<GameAdmissionClaims, AdmissionError> {
+        self.validate_at(token, Self::now()?, false)
+    }
+
     /// Authenticate and atomically consume one admission JWT.
     ///
     /// Only the returned claims may supply native identity fields. Call this
@@ -155,15 +167,27 @@ impl AdmissionVerifier {
     /// # Errors
     /// Rejects invalid, expired, replayed tokens, stale keys, and exhausted bounds.
     pub fn consume(&self, token: &str) -> Result<GameAdmissionClaims, AdmissionError> {
+        self.consume_at(token, Self::now()?)
+    }
+
+    fn now() -> Result<i64, AdmissionError> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| AdmissionError::Rejected)?
             .as_secs();
-        let now = i64::try_from(now).map_err(|_| AdmissionError::Rejected)?;
-        self.consume_at(token, now)
+        i64::try_from(now).map_err(|_| AdmissionError::Rejected)
     }
 
     fn consume_at(&self, token: &str, now: i64) -> Result<GameAdmissionClaims, AdmissionError> {
+        self.validate_at(token, now, true)
+    }
+
+    fn validate_at(
+        &self,
+        token: &str,
+        now: i64,
+        consume: bool,
+    ) -> Result<GameAdmissionClaims, AdmissionError> {
         if token.is_empty() || token.len() > MAX_TOKEN_BYTES {
             return Err(AdmissionError::Rejected);
         }
@@ -217,31 +241,14 @@ impl AdmissionVerifier {
         let claims = decode::<GameAdmissionClaims>(token, key, &validation)
             .map_err(|_| AdmissionError::Rejected)?
             .claims;
-        let ids = &claims.identities;
-        let playfab = !ids.playfab.is_empty()
-            && ids.playfab.len() <= 64
-            && ids
-                .playfab
+        let playfab = !claims.sub.is_empty()
+            && claims.sub.len() <= 64
+            && claims
+                .sub
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b));
-        let eos = ids.eos_product_user_id.len() == 32
-            && ids
-                .eos_product_user_id
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-        let platform = match ids.platform.provider {
-            Provider::Eos => ids.platform.id == ids.eos_product_user_id,
-            Provider::Steam => ids
-                .platform
-                .id
-                .parse::<u64>()
-                .is_ok_and(|id| id > 0 && id.to_string() == ids.platform.id),
-        };
-        if claims.version != 1
-            || claims.sub != ids.playfab
+        if claims.version != 2
             || !playfab
-            || !eos
-            || !platform
             || claims.iat < 0
             || claims.iat > now
             || claims.nbf != claims.iat
@@ -259,7 +266,9 @@ impl AdmissionVerifier {
         if state.consumed.len() >= MAX_REPLAYS {
             return Err(AdmissionError::Capacity);
         }
-        state.consumed.insert(claims.jti.clone(), claims.exp);
+        if consume {
+            state.consumed.insert(claims.jti.clone(), claims.exp);
+        }
         drop(state);
         Ok(claims)
     }

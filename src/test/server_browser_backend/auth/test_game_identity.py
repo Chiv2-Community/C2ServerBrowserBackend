@@ -54,7 +54,7 @@ def test_reads_claimed_account_with_independent_verifier_session():
     assert instance._opener.open.call_args.kwargs == {"timeout": 5}
 
 
-def test_linked_steam_is_optional_and_no_eos_identity_is_inferred():
+def test_verification_attests_only_playfab_control():
     assert verifier(account()).verify("A1B2", PROOF) == VerifiedGameIdentity("A1B2")
 
 

@@ -49,16 +49,14 @@ from server_browser_backend.server_list import (
     ServerList,
 )
 from server_browser_backend.auth.signing import SigningKeys
-from server_browser_backend.auth.game_accounts import AccountMismatch
-from server_browser_backend.auth.game_join import GameJoinService, GameJoinRateLimited
+from server_browser_backend.auth.game_join import (
+    GameJoinService,
+    GameJoinRateLimited,
+    GameJoinCapacity,
+)
 from server_browser_backend.auth.game_identity import (
     InvalidGameCredential,
     GameIdentityUnavailable,
-)
-from server_browser_backend.auth.game_join_tickets import (
-    InvalidGameJoinTicket,
-    GameJoinCapacity,
-    GameJoinBusy,
 )
 from server_browser_backend.server_list import InvalidJoinRegistration
 
@@ -109,21 +107,15 @@ class BrowserApi(BaseApiV1Api):
         body = game_admission_request
         try:
             server, ticket, expires = self.game_join.issue_admission(
-                get_ip(request), body.challenge_id, body.secret, body.eos_id_token
+                get_ip(request), body.challenge_id, body.secret
             )
         except InvalidJoinRegistration:
             return status("invalid_target", "No unique live target registration", 404)
-        except AccountMismatch:
-            return ApiResponse(
-                StatusResponse(status="account_mismatch", message="Account Mismatch"),
-                409,
-                headers={"Cache-Control": "no-store"},
-            )
         except InvalidGameCredential:
             return status("invalid_proof", "Account-control proof rejected", 401)
         except GameJoinRateLimited:
             return status("rate_limited", "Game join request limit exceeded", 429)
-        except (GameIdentityUnavailable, GameJoinCapacity, GameJoinBusy):
+        except (GameIdentityUnavailable, GameJoinCapacity):
             return status("game_join_unavailable", "Game admission unavailable", 503)
         return ApiResponse(
             GameAdmissionResponse(server_id=server, ticket=ticket, expires_at=expires),
@@ -173,33 +165,7 @@ class BrowserApi(BaseApiV1Api):
     def issue_game_join_ticket(
         self, request: RequestContext, game_join_ticket_request: GameJoinTicketRequest
     ) -> ApiResponse[GameJoinTicketResponse] | ApiResponse[StatusResponse]:
-        if self.game_join is None:
-            return status(
-                "game_join_disabled", "Game join validation is not configured", 503
-            )
-        body = game_join_ticket_request
-        try:
-            server_id, ticket = self.game_join.issue(
-                get_ip(request), body.challenge_id, body.secret
-            )
-        except InvalidJoinRegistration:
-            return status("invalid_target", "No unique live target registration", 404)
-        except InvalidGameCredential:
-            return status("invalid_proof", "Account-control proof rejected", 401)
-        except GameJoinRateLimited:
-            return status("rate_limited", "Game join request limit exceeded", 429)
-        except (GameIdentityUnavailable, GameJoinCapacity, GameJoinBusy):
-            return status(
-                "game_join_unavailable", "Game join validation unavailable", 503
-            )
-        return ApiResponse(
-            GameJoinTicketResponse(
-                server_id=server_id,
-                ticket=ticket.credential,
-                expires_at=ticket.expires_at,
-            ),
-            headers={"Cache-Control": "no-store"},
-        )
+        return status("game_join_retired", "Use signed game admissions", 410)
 
     def redeem_game_join_ticket(
         self,
@@ -208,35 +174,7 @@ class BrowserApi(BaseApiV1Api):
         game_join_redemption_request: GameJoinRedemptionRequest,
         x_chiv2_server_browser_key: str | None,
     ) -> ApiResponse[GameJoinRedemptionResponse] | ApiResponse[StatusResponse]:
-        if self.game_join is None:
-            return status(
-                "game_join_disabled", "Game join validation is not configured", 503
-            )
-        body = game_join_redemption_request
-        try:
-            identity = self.game_join.redeem(
-                get_ip(request),
-                server_id,
-                x_chiv2_server_browser_key or "",
-                body.ticket,
-                body.playfab_id,
-            )
-        except InvalidJoinRegistration:
-            return status(
-                "invalid_registration", "Live registration authentication failed", 403
-            )
-        except InvalidGameJoinTicket:
-            return status("invalid_ticket", "Game join ticket rejected", 403)
-        except GameJoinRateLimited:
-            return status("rate_limited", "Game join request limit exceeded", 429)
-        except (GameIdentityUnavailable, GameJoinCapacity, GameJoinBusy):
-            return status(
-                "game_join_unavailable", "Game join validation unavailable", 503
-            )
-        return ApiResponse(
-            GameJoinRedemptionResponse(playfab_id=identity.playfab_id),
-            headers={"Cache-Control": "no-store"},
-        )
+        return status("game_join_retired", "Verify signed admissions locally", 410)
 
     def before_operation(self, request: RequestContext, operation_id: str) -> None:
         if operation_id not in {"jwks", "game_join_jwks", "login"}:

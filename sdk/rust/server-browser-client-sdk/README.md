@@ -89,18 +89,19 @@ The Python harness executes the otherwise ignored Rust integration test against
 the actual backend over IPv4/IPv6 loopback, with ordinary and diagnostic listings.
 ## Game identity admission
 
-`Registration<HttpTransport>::redeem_game_join_ticket` calls the generated
-redemption operation with the manager's private registration key. It rejects a
-different server ID or stopped manager and never retries a consumed grant.
-This is the older opaque-ticket path retained during native integration.
+Opaque issuance/redemption is retired; no ticket store or online redemption
+helper remains.
 Discord sessions and legacy Matchmake tickets are not game proof.
 
 For signed admissions, use `admission::AdmissionVerifier` with the trusted backend
 issuer and a fresh registration UUID. Install JWKS snapshots outside login with
-`replace_keys`; `consume` validates and consumes a JWT synchronously without I/O.
+`replace_keys`; `verify` validates without consuming for early ban checks, and
+`consume` revalidates and consumes synchronously without I/O. Version 2 attests
+only the PlayFab ID in `sub`; version 1 and storefront claims are not accepted.
 Share one verifier across login paths. Key refreshes retain replay state; missing,
 unknown or stale keys and exhausted replay capacity fail closed. Never restore
 the old registration UUID or reset replay state within a live registration.
+Replay state retains random `jti` values and expiry, not raw JWTs.
 
 Native proof retrieval, background key refresh and authoritative identity setters
 still require plugin integration. See `docs/offline-game-admission.md` in the

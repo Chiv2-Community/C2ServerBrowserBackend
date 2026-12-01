@@ -48,7 +48,7 @@ async fn generated_client_against_python_backend() {
     status_error(
         api::issue_game_admission(
             &config,
-            GameAdmissionRequest::new("a".repeat(43), "s".repeat(43), "proof".into()),
+            GameAdmissionRequest::new("a".repeat(43), "s".repeat(43)),
         )
         .await,
         503,
@@ -95,7 +95,7 @@ async fn generated_client_against_python_backend() {
             GameJoinTicketRequest::new("a".repeat(43), "s".repeat(43)),
         )
         .await,
-        503,
+        410,
     );
     status_error(
         api::redeem_game_join_ticket(
@@ -105,7 +105,7 @@ async fn generated_client_against_python_backend() {
             GameJoinRedemptionRequest::new("a".repeat(43), "ABC".into()),
         )
         .await,
-        503,
+        410,
     );
     let mut invalid = request.clone();
     invalid.player_count = 1025;
