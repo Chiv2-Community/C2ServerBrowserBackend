@@ -53,9 +53,14 @@ There is no equivalent of Gunicorn's worker request timeout or thread setting.
 ### Validated player identity (development)
 
 Signed PlayFab account-control admission is opt-in, not merge/deployment approval.
+See the [authentication sequence](docs/unchained-authentication.md) for the shared
+Steam/Epic flow and authoritative PlayFab identity boundary.
 See [offline admission](docs/offline-game-admission.md) for signing/verifier
 configuration. EOS validation, account pins and game account/ticket databases
 have been removed. Hosts handle JWT replay locally.
+Admission signing keys are generated in memory at every backend start. Hosts
+fetch fresh JWKS on registration/re-registration; no game signing keyring needs
+provisioning.
 Resolve the [identity privacy checklist](docs/player-identity-privacy.md) before
 public deployment; no built-in retention/export/erasure workflow is provided.
 

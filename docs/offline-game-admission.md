@@ -1,5 +1,8 @@
 # Offline game admission
 
+See the [authentication sequence](unchained-authentication.md) for the shared
+Steam/Epic account-control flow and host trust boundary.
+
 The client proves PlayFab control through a short-lived public commitment.
 Its reusable PlayFab session goes only to PlayFab. An independently provisioned
 backend verifier reads the commitment directly from PlayFab.
@@ -19,7 +22,6 @@ UUIDs across host restarts.
 
 ## Configuration
 
-- `GAME_JOIN_SIGNING_KEYRING`: explicitly provisioned private RSA keyring.
 - `GAME_JOIN_VERIFIER_SESSION_TICKET`: the independent verifier's own PlayFab
   session. Never provision it from a joining player's credential.
 - `GAME_JOIN_AUDIENCE`: the exact configured browser-backend URL.
@@ -27,6 +29,15 @@ UUIDs across host restarts.
 No `EOS_CONNECT_*`, `GAME_ACCOUNT_*` or `GAME_JOIN_TICKET_DATABASE` settings are
 used. Version 1 is not accepted by the updated verifier; upgrade hosts and
 clients together.
+
+Admission signing keys are generated in memory on every backend process start.
+No admission keyring file needs provisioning or survives a restart. The JWKS
+endpoint always publishes that process's current public key. Keep one worker;
+separate workers have separate keys and registrations.
+
+Hosts must fetch JWKS after every registration/re-registration, before enabling
+admission. Periodic refreshes retain replay state. A restart invalidates old
+registrations and keys, so hosts must re-register and clients obtain fresh tokens.
 
 ## State and privacy
 

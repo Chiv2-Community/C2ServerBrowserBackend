@@ -43,11 +43,12 @@ def create_default_app() -> Application:
     policy = RequestPolicy(ban_list, verified_list)
     verifier_session = environ.get("GAME_JOIN_VERIFIER_SESSION_TICKET")
     audience = environ.get("GAME_JOIN_AUDIENCE")
-    game_signing_path = environ.get("GAME_JOIN_SIGNING_KEYRING")
-    game_signing = SigningKeys(Path(game_signing_path)) if game_signing_path else None
-    if game_signing and (not verifier_session or not audience):
+    # Admission keys belong to this service process, just like registrations.
+    # Never reload an old private key after a restart.
+    game_signing = SigningKeys()
+    if bool(verifier_session) != bool(audience):
         raise ValueError(
-            "Game join validation requires an independent verifier session and GAME_JOIN_AUDIENCE"
+            "Game join validation requires both an independent verifier session and GAME_JOIN_AUDIENCE"
         )
     game_join = (
         GameJoinService(
@@ -56,7 +57,7 @@ def create_default_app() -> Application:
             audience or "",
             signing=game_signing,
         )
-        if game_signing
+        if verifier_session and audience
         else None
     )
     signing_path = environ.get("DISCORD_SIGNING_KEYRING")

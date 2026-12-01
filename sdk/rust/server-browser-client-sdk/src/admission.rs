@@ -1,6 +1,8 @@
 //! Offline game admission with bounded keys and atomic, process-local replay state.
 //!
-//! Fetch JWKS outside login and pass snapshots to [`AdmissionVerifier::replace_keys`].
+//! Use [`AdmissionVerifier::refresh_keys`] after every registration/re-registration
+//! and periodically outside login. Fetching, key validation, claims and replay
+//! protection belong to this SDK, not native game hooks.
 //! Unknown keys never trigger network work. Create a verifier for each fresh live
 //! registration; never restore registration UUIDs or clear replay state mid-lease.
 
@@ -75,6 +77,45 @@ fn canonical_uuid(value: &str) -> bool {
 }
 
 impl AdmissionVerifier {
+    /// Fetch and install this issuer's bounded JWKS without clearing replay state.
+    /// Call after every registration/re-registration and periodically off-thread.
+    ///
+    /// # Errors
+    /// Rejects failed/redirected HTTP responses, oversized bodies and invalid keys.
+    pub async fn refresh_keys(
+        &self,
+        client: &reqwest::Client,
+    ) -> Result<JwksResponse, AdmissionError> {
+        let url = format!("{}/api/v1/game-join-jwks.json", self.issuer);
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut response = client
+                .get(&url)
+                .send()
+                .await
+                .map_err(|_| AdmissionError::KeysUnavailable)?;
+            if !response.status().is_success() || response.url().as_str() != url {
+                return Err(AdmissionError::KeysUnavailable);
+            }
+            let mut bytes = Vec::new();
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .map_err(|_| AdmissionError::KeysUnavailable)?
+            {
+                if chunk.len() > 32_768 - bytes.len() {
+                    return Err(AdmissionError::Configuration);
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            let keys: JwksResponse =
+                serde_json::from_slice(&bytes).map_err(|_| AdmissionError::Configuration)?;
+            self.replace_keys(keys.clone())?;
+            Ok(keys)
+        })
+        .await
+        .map_err(|_| AdmissionError::KeysUnavailable)?
+    }
+
     /// Pin the configured backend issuer and this process's fresh registration.
     ///
     /// # Errors

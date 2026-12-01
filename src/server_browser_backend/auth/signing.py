@@ -1,4 +1,4 @@
-"""Persistent, rotating RSA keys for identity tickets.
+"""Process-local admission keys and persistent, rotating Discord signing keys.
 
 Provisioning is explicit. Readers reload the atomically replaced keyring so
 independent workers share the same signing identity without a restart.
@@ -13,7 +13,7 @@ import os
 import stat
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from threading import Lock
 from uuid import UUID, uuid4
@@ -59,17 +59,26 @@ def public_jwk(key: rsa.RSAPublicKey, kid: str) -> Jwk:
 
 
 class SigningKeys:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path | None = None):
         self.path = path
         self._lock = Lock()
         self._version: tuple[int, int, int, int] | None = None
         self._snapshot: tuple[rsa.RSAPrivateKey, str, list[dict]] | None = None
+        if path is None:
+            self._snapshot = (
+                rsa.generate_private_key(public_exponent=65537, key_size=2048),
+                str(uuid4()),
+                [],
+            )
         self._load()  # Invalid configured keys must fail during startup.
 
     def _load(self) -> tuple[rsa.RSAPrivateKey, str, list[dict]]:
         # Only one bounded snapshot per worker. Public JWKS reads must not
         # repeatedly perform expensive RSA private-key validation.
         with self._lock:
+            if self.path is None:
+                assert self._snapshot is not None
+                return self._snapshot
             info = self.path.stat()
             if not stat.S_ISREG(info.st_mode):
                 raise ValueError("Signing keyring must be a regular file")
@@ -80,6 +89,7 @@ class SigningKeys:
             return self._snapshot
 
     def _read(self) -> tuple[rsa.RSAPrivateKey, str, list[dict]]:
+        assert self.path is not None
         with self.path.open("rb") as stream:
             permissions = os.fstat(stream.fileno())
             if os.name == "posix" and stat.S_IMODE(permissions.st_mode) & 0o077:
@@ -171,7 +181,11 @@ class SigningKeys:
         ):
             raise ValueError("Invalid verified game admission identity or issuer")
         identity = VerifiedGameIdentity(playfab_id)
-        with provisioning_lock(self.path, shared=True):
+        with (
+            provisioning_lock(self.path, shared=True)
+            if self.path is not None
+            else nullcontext()
+        ):
             now = int(time.time())
             expires = now + TICKET_SECONDS
             key, kid, _ = self._load()
@@ -213,7 +227,11 @@ class SigningKeys:
         validate_discord_id(discord_id)
         if str(UUID(server_id)) != server_id:
             raise ValueError("Invalid server registration ID")
-        with provisioning_lock(self.path, shared=True):
+        with (
+            provisioning_lock(self.path, shared=True)
+            if self.path is not None
+            else nullcontext()
+        ):
             now = int(time.time())
             if type(auth_time) is not int or not 0 < auth_time <= now:
                 raise ValueError("Invalid authentication time")

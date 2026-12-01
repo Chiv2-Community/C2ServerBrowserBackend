@@ -9,6 +9,85 @@ const SERVER: &str = "18e532b1-6733-4b5a-9ffb-1cd7838bc7e4";
 const ISSUER: &str = "https://browser.example";
 const NOW: i64 = 2_000_000_000;
 
+fn jwks_server(responses: Vec<(u16, Vec<u8>)>) -> (String, std::thread::JoinHandle<()>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}", listener.local_addr().unwrap());
+    let thread = std::thread::spawn(move || {
+        for (status, body) in responses {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut request = [0u8; 4096];
+            let size = stream.read(&mut request).unwrap();
+            assert!(std::str::from_utf8(&request[..size])
+                .unwrap()
+                .starts_with("GET /api/v1/game-join-jwks.json "));
+            write!(
+                stream,
+                "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
+            stream.write_all(&body).unwrap();
+        }
+    });
+    (issuer, thread)
+}
+
+#[tokio::test]
+async fn http_key_refresh_replaces_keys_without_clearing_replays() {
+    let first = JwksResponse::new(vec![keys().1.clone()]);
+    let mut rotated = keys().1.clone();
+    rotated.kid = "rotated".into();
+    let second = JwksResponse::new(vec![rotated]);
+    let (issuer, server) = jwks_server(vec![
+        (200, serde_json::to_vec(&first).unwrap()),
+        (200, serde_json::to_vec(&second).unwrap()),
+    ]);
+    let verifier = AdmissionVerifier::new(&issuer, SERVER).unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    verifier.refresh_keys(&client).await.unwrap();
+    let mut claims = claims();
+    claims["iss"] = json!(issuer);
+    let ticket = token(&claims);
+    assert!(verifier.consume_at(&ticket, NOW).is_ok());
+    verifier.refresh_keys(&client).await.unwrap();
+    assert_eq!(verifier.state.lock().unwrap().consumed.len(), 1);
+    assert_eq!(verifier.validate_at(&ticket, NOW, false), Err(AdmissionError::KeysUnavailable));
+    server.join().unwrap();
+}
+
+#[tokio::test]
+async fn http_key_refresh_rejects_failed_malformed_and_oversized_responses() {
+    for (status, body, expected) in [
+        (
+            503,
+            b"unavailable".to_vec(),
+            AdmissionError::KeysUnavailable,
+        ),
+        (302, Vec::new(), AdmissionError::KeysUnavailable),
+        (200, b"{invalid".to_vec(), AdmissionError::Configuration),
+        (200, vec![b' '; 32_769], AdmissionError::Configuration),
+        (
+            200,
+            br#"{"keys":[{"kty":"bad"}]}"#.to_vec(),
+            AdmissionError::Configuration,
+        ),
+    ] {
+        let (issuer, server) = jwks_server(vec![(status, body)]);
+        let verifier = AdmissionVerifier::new(&issuer, SERVER).unwrap();
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        assert_eq!(verifier.refresh_keys(&client).await, Err(expected));
+        server.join().unwrap();
+    }
+}
+
 fn keys() -> &'static (EncodingKey, Jwk) {
     static KEYS: OnceLock<(EncodingKey, Jwk)> = OnceLock::new();
     KEYS.get_or_init(|| {
