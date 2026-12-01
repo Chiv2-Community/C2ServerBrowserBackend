@@ -2,6 +2,8 @@
 #![doc = include_str!("../README.md")]
 #![deny(missing_docs, missing_debug_implementations)]
 pub mod admission;
+pub mod admission_lease;
+pub mod playfab;
 pub mod transport;
 pub use server_browser_models as models;
 pub use transport::{HttpTransport, RegistrationTransport, RequestFailure};
