@@ -103,6 +103,16 @@ unknown or stale keys and exhausted replay capacity fail closed. Never restore
 the old registration UUID or reset replay state within a live registration.
 Replay state retains random `jti` values and expiry, not raw JWTs.
 
-Native proof retrieval, background key refresh and authoritative identity setters
-still require plugin integration. See `docs/offline-game-admission.md` in the
-repository for protocol, configuration and remaining runtime validation.
+`playfab::issue_admission` owns account confirmation, random challenge secrets,
+commitment publication, issuance, and best-effort cleanup. Player sessions go only
+to the fixed title's HTTPS endpoint, never the browser backend. Let the bounded
+future finish even if native travel is cancelled; do not log its admission.
+
+`admission_lease::AdmissionLease` owns registration lease gating and verifier
+lifetime. Publish only confirmed registration state; install a fresh JWKS snapshot
+on each registration. Pause on registration loss without clearing replay state.
+
+The plugin supplies its local session, prepares native travel options, compares
+the claimed account with verified `sub`, and guards native identity setters.
+Background registration/key-refresh scheduling remains an integration concern.
+See `docs/offline-game-admission.md` for configuration and runtime limitations.
