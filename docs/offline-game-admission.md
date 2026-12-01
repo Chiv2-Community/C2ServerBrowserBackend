@@ -37,6 +37,10 @@ UUIDs across host restarts.
   session. Never provision it from a joining player's credential.
 - `GAME_JOIN_AUDIENCE`: the exact configured browser-backend URL.
 
+For automatic acquisition and renewal instead of a static session ticket, see
+[verifier sessions](verifier-sessions.md). The Steam-backed mode needs a dedicated
+signed-in verifier account, a native Steamworks library, and a pinned PlayFab ID.
+
 No `EOS_CONNECT_*`, `GAME_ACCOUNT_*` or `GAME_JOIN_TICKET_DATABASE` settings are
 used. Version 1 is not accepted by the updated verifier; upgrade hosts and
 clients together.

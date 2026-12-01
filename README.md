@@ -54,7 +54,8 @@ Signed PlayFab account-control admission is opt-in, not merge/deployment approva
 See the [authentication sequence](docs/unchained-authentication.md) for the shared
 Steam/Epic flow and authoritative PlayFab identity boundary.
 See [offline admission](docs/offline-game-admission.md) for signing/verifier
-configuration. EOS validation, account pins and game account/ticket databases
+configuration and [automatic verifier sessions](docs/verifier-sessions.md) for
+Steam-backed acquisition and renewal. EOS validation, account pins and game account/ticket databases
 have been removed. Hosts handle JWT replay locally.
 Admission signing keys are generated in memory at every backend start. Hosts
 fetch fresh JWKS on registration/re-registration; no game signing keyring needs

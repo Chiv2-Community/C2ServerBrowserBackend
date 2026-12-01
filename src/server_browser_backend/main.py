@@ -9,6 +9,8 @@ from server_browser_backend.application import Application
 from server_browser_backend.auth.game_identity import PlayFabIdentityVerifier
 from server_browser_backend.auth.game_join import GameJoinService
 from server_browser_backend.auth.signing import SigningKeys
+from server_browser_backend.auth.steam_login import SteamSessionLogin
+from server_browser_backend.auth.verifier_session import ManagedVerifierSession
 from server_browser_backend.env import show_registered_ips
 from server_browser_backend.ip_list import IpList
 from server_browser_backend.logging_config import configure_logging
@@ -41,7 +43,26 @@ def create_default_app() -> Application:
     ban_list = IpList(admin_key, str(config_dir / "ban_list.txt"))
     verified_list = IpList(admin_key, str(config_dir / "verified_list.txt"))
     policy = RequestPolicy(ban_list, verified_list)
-    verifier_session = environ.get("GAME_JOIN_VERIFIER_SESSION_TICKET")
+    verifier_session: str | ManagedVerifierSession | None = environ.get(
+        "GAME_JOIN_VERIFIER_SESSION_TICKET"
+    )
+    steam_library = environ.get("GAME_JOIN_VERIFIER_STEAM_LIBRARY")
+    verifier_id = environ.get("GAME_JOIN_VERIFIER_PLAYFAB_ID")
+    if bool(steam_library) != bool(verifier_id):
+        raise ValueError(
+            "Managed verifier login requires a Steam library and PlayFab ID"
+        )
+    if steam_library:
+        if verifier_session:
+            raise ValueError(
+                "Configure either managed verifier login or a static session"
+            )
+        verifier_session = ManagedVerifierSession(
+            SteamSessionLogin(Path(steam_library), verifier_id or ""),
+            refresh_seconds=float(
+                environ.get("GAME_JOIN_VERIFIER_REFRESH_SECONDS", "3600")
+            ),
+        )
     audience = environ.get("GAME_JOIN_AUDIENCE")
     # Admission keys belong to this service process, just like registrations.
     # Never reload an old private key after a restart.
