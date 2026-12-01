@@ -13,7 +13,7 @@ renewal manager; neither handles joining-player Steam sessions.
 
 The dependency comes from
 [`Jacoby6000/steam.py`, `fix/verifier-security`](https://github.com/Jacoby6000/steam.py/tree/fix/verifier-security).
-`pyproject.toml` and `uv.lock` pin commit `db5ce1beeb9c6d5395bad76291c2a19bfb6a92dc`, combining
+`pyproject.toml` and `uv.lock` pin commit `70b8ca30203a1d0d164e6e640a9d79f845c819bc`, combining
 credential-log redaction, ticket cleanup, bounded multi-message decompression,
 and maintained dependencies. Python 3.11+ is required; the image uses 3.12.
 
