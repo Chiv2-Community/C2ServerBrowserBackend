@@ -83,8 +83,8 @@ class PlayFabIdentityVerifier:
                     raise GameIdentityUnavailable(
                         "Game identity verification unavailable"
                     )
-                body = response.read(65537)
-            if len(body) > 65536:
+                response_body = response.read(65537)
+            if len(response_body) > 65536:
                 raise GameIdentityUnavailable("Game identity response exceeds limit")
         except urllib.error.HTTPError as error:
             # Do not retain upstream error bodies or credential-bearing exceptions.
@@ -98,7 +98,7 @@ class PlayFabIdentityVerifier:
                 "Game identity verification unavailable"
             ) from None
         try:
-            payload = json.loads(body)
+            payload = json.loads(response_body)
             if type(payload.get("code")) is not int or payload["code"] != 200:
                 raise ValueError()
             if type(payload.get("data")) is not dict:

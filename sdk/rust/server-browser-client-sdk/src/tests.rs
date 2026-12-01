@@ -130,15 +130,29 @@ fn fixture() -> Fixture {
 
 #[tokio::test]
 async fn admission_lease_expires_without_speculative_renewal() {
-    let Fixture { mut registration, transport, clock } = fixture();
+    let Fixture {
+        mut registration,
+        transport,
+        clock,
+    } = fixture();
     assert!(registration.live_lease().is_none());
     registration.poll().await.unwrap();
     let (id, deadline) = registration.live_lease().unwrap();
     assert_eq!(id, "1");
-    assert_eq!(deadline.duration_since(clock.now()), Duration::from_secs(65));
+    assert_eq!(
+        deadline.duration_since(clock.now()),
+        Duration::from_secs(65)
+    );
     clock.advance(30);
-    transport.failures.lock().unwrap().push_back(RequestFailure::Transport);
-    assert!(matches!(registration.poll().await, Ok(Event::RetryScheduled(_))));
+    transport
+        .failures
+        .lock()
+        .unwrap()
+        .push_back(RequestFailure::Transport);
+    assert!(matches!(
+        registration.poll().await,
+        Ok(Event::RetryScheduled(_))
+    ));
     assert_eq!(registration.live_lease().unwrap().1, deadline);
     clock.advance(35);
     assert!(registration.live_lease().is_none());

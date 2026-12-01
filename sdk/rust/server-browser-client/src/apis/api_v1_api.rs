@@ -720,9 +720,9 @@ pub enum IssueGameAdmissionError {
     UnknownValue(serde_json::Value),
 }
 
-/// Issue a signed game admission after PlayFab account-control verification
+/// Issue a signed game admission after `PlayFab` account-control verification
 ///
-/// Consumes the account-control challenge and independently reads the claimant's public PlayFab commitment.  Only PlayFab account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified PlayFab ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted. Discord is not included.
+/// Consumes the account-control challenge and independently reads the claimant's public `PlayFab` commitment.  Only `PlayFab` account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted. Discord is not included.
 ///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.

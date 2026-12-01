@@ -12,15 +12,15 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// `GameAdmissionClaims` : RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical PlayFab sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
+/// `GameAdmissionClaims` : RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical `PlayFab` sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GameAdmissionClaims {
     #[serde(rename = "iss")]
     pub iss: String,
-    /// Verified canonical PlayFab account ID. No storefront identity or ownership is attested.
+    /// Verified canonical `PlayFab` account ID. No storefront identity or ownership is attested.
     #[serde(rename = "sub")]
     pub sub: String,
-    /// Exact urn:unchained:server:<fresh registration UUID>; registrations must not be restored across process restarts.
+    /// Exact `urn:unchained:server:<fresh registration UUID>`; registrations must not be restored across process restarts.
     #[serde(rename = "aud")]
     pub aud: String,
     #[serde(rename = "purpose")]
@@ -39,7 +39,7 @@ pub struct GameAdmissionClaims {
 }
 
 impl GameAdmissionClaims {
-    /// RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical PlayFab sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
+    /// RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical `PlayFab` sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
     #[must_use]
     #[allow(clippy::too_many_arguments)]
     pub const fn new(

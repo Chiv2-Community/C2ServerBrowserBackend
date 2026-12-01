@@ -97,7 +97,7 @@ For signed admissions, use `admission::AdmissionVerifier` with the trusted backe
 issuer and a fresh registration UUID. Install JWKS snapshots outside login with
 `replace_keys`; `verify` validates without consuming for early ban checks, and
 `consume` revalidates and consumes synchronously without I/O. Version 2 attests
-only the PlayFab ID in `sub`; version 1 and storefront claims are not accepted.
+only the `PlayFab` ID in `sub`; version 1 and storefront claims are not accepted.
 Share one verifier across login paths. Key refreshes retain replay state; missing,
 unknown or stale keys and exhausted replay capacity fail closed. Never restore
 the old registration UUID or reset replay state within a live registration.

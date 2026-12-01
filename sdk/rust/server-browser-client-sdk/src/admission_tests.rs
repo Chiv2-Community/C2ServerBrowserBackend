@@ -55,7 +55,10 @@ async fn http_key_refresh_replaces_keys_without_clearing_replays() {
     assert!(verifier.consume_at(&ticket, NOW).is_ok());
     verifier.refresh_keys(&client).await.unwrap();
     assert_eq!(verifier.state.lock().unwrap().consumed.len(), 1);
-    assert_eq!(verifier.validate_at(&ticket, NOW, false), Err(AdmissionError::KeysUnavailable));
+    assert_eq!(
+        verifier.validate_at(&ticket, NOW, false),
+        Err(AdmissionError::KeysUnavailable)
+    );
     server.join().unwrap();
 }
 

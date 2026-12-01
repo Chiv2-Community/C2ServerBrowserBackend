@@ -1,8 +1,8 @@
 //! Handwritten registration lifecycle on top of generated protocol bindings.
 #![doc = include_str!("../README.md")]
 #![deny(missing_docs, missing_debug_implementations)]
-pub mod transport;
 pub mod admission;
+pub mod transport;
 pub use server_browser_models as models;
 pub use transport::{HttpTransport, RegistrationTransport, RequestFailure};
 
@@ -186,7 +186,9 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
     /// A lost renewal response never extends admission trust speculatively.
     pub fn live_lease(&self) -> Option<(&str, Instant)> {
         self.check_running().ok()?;
-        let deadline = self.lease_deadline.filter(|deadline| *deadline > self.clock.now())?;
+        let deadline = self
+            .lease_deadline
+            .filter(|deadline| *deadline > self.clock.now())?;
         Some((self.server_id()?, deadline))
     }
 
@@ -266,8 +268,11 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
         self.next_attempt = started
             .checked_add(interval.min(self.policy.heartbeat_interval))
             .ok_or_else(|| self.halt(SdkError::InvalidLease))?;
-        self.lease_deadline = Some(started.checked_add(lifetime)
-            .ok_or_else(|| self.halt(SdkError::InvalidLease))?);
+        self.lease_deadline = Some(
+            started
+                .checked_add(lifetime)
+                .ok_or_else(|| self.halt(SdkError::InvalidLease))?,
+        );
         self.failures = 0;
         self.published = Some(self.snapshot());
         Ok(())

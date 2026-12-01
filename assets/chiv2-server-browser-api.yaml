@@ -54,13 +54,13 @@ paths:
     post:
       operationId: issue_game_admission
       tags: [ApiV1]
-      summary: Issue a signed game admission after PlayFab account-control verification
+      summary: Issue a signed game admission after `PlayFab` account-control verification
       description: |
-        Consumes the account-control challenge and independently reads the claimant's public PlayFab commitment.
+        Consumes the account-control challenge and independently reads the claimant's public `PlayFab` commitment.
 
-        Only PlayFab account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.
+        Only `PlayFab` account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.
 
-        Version-2 RS256 admission JWTs carry the verified PlayFab ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted. Discord is not included.
+        Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted. Discord is not included.
       requestBody:
         required: true
         content:
@@ -606,20 +606,20 @@ components:
     GameAdmissionClaims:
       type: object
       additionalProperties: false
-      description: RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical PlayFab sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
+      description: RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical `PlayFab` sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
       required: [iss, sub, aud, purpose, version, iat, nbf, exp, jti]
       properties:
         iss:
           type: string
         sub:
           type: string
-          description: Verified canonical PlayFab account ID. No storefront identity or ownership is attested.
+          description: Verified canonical `PlayFab` account ID. No storefront identity or ownership is attested.
           minLength: 1
           maxLength: 64
           pattern: '^[0-9A-F]+$'
         aud:
           type: string
-          description: Exact urn:unchained:server:<fresh registration UUID>; registrations must not be restored across process restarts.
+          description: Exact `urn:unchained:server:<fresh registration UUID>`; registrations must not be restored across process restarts.
         purpose:
           type: string
           enum: [unchained.game-join]
