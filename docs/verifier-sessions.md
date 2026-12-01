@@ -13,7 +13,7 @@ renewal manager; neither handles joining-player Steam sessions.
 
 The dependency comes from
 [`Jacoby6000/steam.py`, `fix/verifier-security`](https://github.com/Jacoby6000/steam.py/tree/fix/verifier-security).
-`pyproject.toml` and `uv.lock` pin commit `ef9e9e57527af845efbc99167e542a673588cc92`, combining
+`pyproject.toml` and `uv.lock` pin commit `1018fbd076a7acd7ba463550faa92f30ef767c9c`, combining
 credential-log redaction, ticket cleanup, bounded multi-message decompression,
 and maintained dependencies. Python 3.11+ is required; the image uses 3.12.
 
@@ -37,13 +37,18 @@ acquisition without printing the credential:
 uv run python -m server_browser_backend.auth.steamio_login /run/secrets/verifier-steam-refresh-token
 ```
 
-**Not yet live-validated:** steamio creates a legacy app authentication ticket,
-sent with `TicketIsServiceSpecific=false`. This is not the service-specific
-ticket used by the tested native provider. Title acceptance and reads after
-ticket revocation still need a provisioned account and live validation. Do not
-replace a working native deployment until that check passes. Token expiry,
-revocation, or Steam Guard intervention requires reprovisioning. No interactive
-prompt is permitted in the helper.
+**Do not enable this provider yet:** live probes accepted the underlying steamio
+ticket buffer, but rejected `bytes(ticket)`, which the current provider submits.
+A backend PlayFab encoding adapter is still required; the library's serialization
+has not been changed. The probes used `TicketIsServiceSpecific=false`, not the
+service-specific ticket used by the native provider.
+
+The live probes validated ticket cancellation, existing PlayFab-session reads
+after cancellation, and replacement tickets on the same Steam connection. See
+[ticket cleanup validation](steamio-ticket-cleanup-validation.md) for controls,
+results, and limits. Unattended deployment and refresh-token rotation remain
+untested. Token expiry, revocation, or Steam Guard intervention requires
+reprovisioning. No interactive prompt is permitted in the helper.
 
 Each acquisition connects to Steam, activates the app ticket, exchanges it for a
 PlayFab session with `CreateAccount=false`, revokes the ticket and closes Steam.
