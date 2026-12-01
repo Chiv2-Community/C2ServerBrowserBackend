@@ -31,27 +31,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JwksResponse'
-  /api/v1/auth/login:
-    post:
-      operationId: login
-      tags: [ApiV1]
-      summary: Retired EOS token exchange
-      deprecated: true
-      description: EOS authentication has been removed. This endpoint returns 410 and never validates or exchanges credentials.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LoginRequest'
-      responses:
-        default: *ApiError
-        '410':
-          description: EOS authentication has been retired
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StatusResponse'
   /api/v1/game-join-jwks.json:
     get:
       operationId: game_join_jwks
@@ -129,69 +108,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GameJoinChallengeResponse'
-  /api/v1/game-join-tickets:
-    post:
-      operationId: issue_game_join_ticket
-      tags: [ApiV1]
-      summary: Retired opaque game join tickets
-      deprecated: true
-      description: Returns HTTP 410. Use signed game admissions; the backend stores no issued tickets.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GameJoinTicketRequest'
-      responses:
-        default: *ApiError
-        '200':
-          description: Server-bound ticket, valid for at most 60 seconds
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-                enum: [no-store]
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GameJoinTicketResponse'
-  /api/v1/servers/{server_id}/game-join-tickets/redeem:
-    post:
-      operationId: redeem_game_join_ticket
-      tags: [ApiV1]
-      summary: Retired online game join redemption
-      deprecated: true
-      description: Returns HTTP 410. Hosts verify signed admissions and detect replay locally.
-      parameters:
-        - in: path
-          name: server_id
-          required: true
-          schema:
-            type: string
-        - in: header
-          name: X-CHIV2-SERVER-BROWSER-KEY
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GameJoinRedemptionRequest'
-      responses:
-        default: *ApiError
-        '200':
-          description: Authenticated account; the ticket is now spent
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-                enum: [no-store]
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GameJoinRedemptionResponse'
   /api/v1/swagger.yaml:
     get:
       operationId: send_swagger
@@ -786,54 +702,6 @@ components:
         expires_at:
           type: integer
           format: int64
-    GameJoinTicketRequest:
-      type: object
-      additionalProperties: false
-      required: [challenge_id, secret]
-      properties:
-        challenge_id:
-          type: string
-          pattern: '^[A-Za-z0-9_-]{43}$'
-        secret:
-          type: string
-          minLength: 43
-          maxLength: 43
-          pattern: '^[A-Za-z0-9_-]{43}$'
-          writeOnly: true
-          description: Private client-generated completion secret; never published to `PlayFab`, logged or persisted. Not a `PlayFab` credential.
-    GameJoinTicketResponse:
-      type: object
-      required: [server_id, ticket, expires_at]
-      properties:
-        server_id:
-          type: string
-        ticket:
-          type: string
-          description: Opaque single-use credential. Never logged.
-        expires_at:
-          type: integer
-          format: int64
-    GameJoinRedemptionRequest:
-      type: object
-      required: [ticket, playfab_id]
-      properties:
-        ticket:
-          type: string
-          minLength: 43
-          maxLength: 43
-          pattern: '^[A-Za-z0-9_-]{43}$'
-          writeOnly: true
-        playfab_id:
-          type: string
-          minLength: 1
-          maxLength: 64
-          pattern: '^[0-9A-Fa-f]+$'
-    GameJoinRedemptionResponse:
-      type: object
-      required: [playfab_id]
-      properties:
-        playfab_id:
-          type: string
     TbioServerListResponse:
       type: object
       required: [Success, Data]
@@ -1295,14 +1163,6 @@ components:
       properties:
         LobbyId:
           type: string
-    LoginRequest:
-      type: object
-      required:
-        - token
-      properties:
-        token:
-          type: string
-          description: The EOS ID token
     Jwk:
       type: object
       required:

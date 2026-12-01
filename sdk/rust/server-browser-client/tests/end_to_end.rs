@@ -25,7 +25,6 @@ fn status_error<T, E: serde::Serialize>(result: Result<T, Error<E>>, expected: u
 }
 
 #[tokio::test]
-#[allow(deprecated)] // The retired endpoint remains part of the wire contract.
 #[ignore = "requires the local Python server; run uv run pytest -q src/test/server_browser_backend/test_sdk_e2e.py"]
 async fn generated_client_against_python_backend() {
     let base_path = std::env::var("SDK_E2E_URL").expect("Python harness URL required");
@@ -54,10 +53,6 @@ async fn generated_client_against_python_backend() {
         503,
     );
     assert!(success(api::send_swagger(&config).await).contains("openapi:"));
-    status_error(
-        api::login(&config, LoginRequest::new("retired".into())).await,
-        410,
-    );
     assert!(success(api::get_servers(&config).await).servers.is_empty());
     let request = ServerRegistrationRequest::new(
         Chivalry2Ports::new(7777, 7778, 7779),
@@ -88,24 +83,6 @@ async fn generated_client_against_python_backend() {
         )
         .await,
         503,
-    );
-    status_error(
-        api::issue_game_join_ticket(
-            &config,
-            GameJoinTicketRequest::new("a".repeat(43), "s".repeat(43)),
-        )
-        .await,
-        410,
-    );
-    status_error(
-        api::redeem_game_join_ticket(
-            &config,
-            id,
-            key,
-            GameJoinRedemptionRequest::new("a".repeat(43), "ABC".into()),
-        )
-        .await,
-        410,
     );
     let mut invalid = request.clone();
     invalid.player_count = 1025;

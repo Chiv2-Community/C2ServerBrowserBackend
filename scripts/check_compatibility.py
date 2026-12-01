@@ -134,11 +134,6 @@ for field, value in (("name", 3), ("mods", [1]), ("local_ip_address", None), ("p
     record("invalid:" + field, "POST", "/api/v1/servers", json={**registration, field: value})
 record("missing-field", "POST", "/api/v1/servers", json={key: value for key, value in registration.items() if key != "current_map"})
 record("jwks", "GET", "/api/v1/auth/jwks.json")
-if sys.argv[1] == "flask":
-    with patch.object(token_reissuer, "validate_and_reissue", return_value="fixed-token"):
-        record("login", "POST", "/api/v1/auth/login", json={"token": "eos-token"})
-else:
-    record("login", "POST", "/api/v1/auth/login", json={"token": "eos-token"})
 record("motd", "POST", "/api/tbio/GetMotd", json={})
 record("missing-lobby", "POST", "/api/playfab/Client/Matchmake", json={"LobbyId": "missing"})
 for list_name, field in (("ban-list", "banned_ips"), ("verified-list", "verified_ips")):
@@ -198,10 +193,6 @@ def main() -> None:
             if not strict and name == "jwks":
                 assert expected["status"] == 200 and len(expected["body"]["keys"]) == 1
                 expected["body"] = {"keys": []}
-            if not strict and name == "login":
-                assert expected["status"] == 200 and expected["body"] == {"token": "fixed-token"}
-                expected["status"] = 410
-                expected["body"] = {"status": "auth_retired", "message": "EOS authentication has been retired", "context": None}
             if not strict and name in {"ban-list:unauthorized", "verified-list:unauthorized"}:
                 assert expected["status"] == 500
                 assert expected["body"] == {"status": "error", "message": "An unexpected error occurred.", "context": None}

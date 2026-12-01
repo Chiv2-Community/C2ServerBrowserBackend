@@ -12,17 +12,12 @@ from uuid import uuid4
 from server_browser_models.models import (
     BanListResponse,
     BanStatusResponse,
-    GameJoinTicketRequest,
     GameJoinChallengeRequest,
     GameJoinChallengeResponse,
-    GameJoinTicketResponse,
-    GameJoinRedemptionRequest,
-    GameJoinRedemptionResponse,
     GameAdmissionRequest,
     GameAdmissionResponse,
     IpListRequest,
     JwksResponse,
-    LoginRequest,
     RegistrationResponse,
     ServerListResponse,
     ServerRegistrationRequest,
@@ -162,22 +157,8 @@ class BrowserApi(BaseApiV1Api):
             headers={"Cache-Control": "no-store"},
         )
 
-    def issue_game_join_ticket(
-        self, request: RequestContext, game_join_ticket_request: GameJoinTicketRequest
-    ) -> ApiResponse[GameJoinTicketResponse] | ApiResponse[StatusResponse]:
-        return status("game_join_retired", "Use signed game admissions", 410)
-
-    def redeem_game_join_ticket(
-        self,
-        request: RequestContext,
-        server_id: str,
-        game_join_redemption_request: GameJoinRedemptionRequest,
-        x_chiv2_server_browser_key: str | None,
-    ) -> ApiResponse[GameJoinRedemptionResponse] | ApiResponse[StatusResponse]:
-        return status("game_join_retired", "Verify signed admissions locally", 410)
-
     def before_operation(self, request: RequestContext, operation_id: str) -> None:
-        if operation_id not in {"jwks", "game_join_jwks", "login"}:
+        if operation_id not in {"jwks", "game_join_jwks"}:
             self.policy.get_and_validate_ip(request)
 
     def jwks(self, request: RequestContext) -> ApiResponse[JwksResponse]:
@@ -187,11 +168,6 @@ class BrowserApi(BaseApiV1Api):
             else JwksResponse(keys=[])
         )
         return ApiResponse(keys, headers={"Cache-Control": "no-store"})
-
-    def login(
-        self, request: RequestContext, login_request: LoginRequest
-    ) -> ApiResponse[StatusResponse]:
-        return status("auth_retired", "EOS authentication has been retired", 410)
 
     def send_swagger(self, request: RequestContext) -> ApiResponse[str]:
         spec = files("server_browser_models").joinpath("openapi.yaml")

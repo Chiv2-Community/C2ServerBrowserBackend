@@ -25,23 +25,23 @@ REGISTRATION = {
 def test_application_accepts_generated_interfaces_without_concrete_services():
     browser = Mock(spec=BaseApiV1Api)
     compatibility = Mock(spec=BaseChiv2CompatApi)
-    browser.login.return_value = ApiResponse(StatusResponse(status="injected", message="injected policy"), 410)
+    browser.issue_game_admission.return_value = ApiResponse(StatusResponse(status="injected", message="injected policy"), 503)
     browser.send_swagger.return_value = ApiResponse("openapi: test", content_type="text/yaml", headers={"Cache-Control": "no-store"})
     compatibility.tbio_get_servers.return_value = ApiResponse(
         StatusResponse(status="forbidden", message="injected policy"), 403,
     )
     application = Application(browser, compatibility, debug_mode=False)
     with TestClient(application) as client:
-        login = client.post("/api/v1/auth/login", json={"token": "input-token"})
+        admission = client.post("/api/v1/game-admissions", json={"challenge_id": "a" * 43, "secret": "s" * 43})
         listing = client.post("/api/tbio/GetCurrentGames")
         specification = client.get("/api/v1/swagger.yaml")
-    assert login.status_code == 410
-    assert login.json()["status"] == "injected"
+    assert admission.status_code == 503
+    assert admission.json()["status"] == "injected"
     assert listing.status_code == 403
     assert listing.json()["message"] == "injected policy"
     assert specification.text == "openapi: test"
     assert specification.headers["cache-control"] == "no-store"
-    browser.login.assert_called_once()
+    browser.issue_game_admission.assert_called_once()
     compatibility.tbio_get_servers.assert_called_once()
 
 

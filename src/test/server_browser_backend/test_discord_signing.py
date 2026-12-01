@@ -437,7 +437,7 @@ def test_invalid_claim_inputs_are_rejected(keys, field, value):
         keys.issue_join_ticket(**inputs)
 
 
-def test_jwks_api_publishes_only_public_material_and_eos_exchange_is_retired(
+def test_jwks_api_publishes_only_public_material(
     app_factory, keys, caplog
 ):
     app = app_factory(signing_keys=keys)
@@ -446,13 +446,7 @@ def test_jwks_api_publishes_only_public_material_and_eos_exchange_is_retired(
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
         assert set(response.json()["keys"][0]) == {"kty", "alg", "use", "kid", "n", "e"}
-        retired = client.post(
-            "/api/v1/auth/login", json={"token": "secret-eos-sentinel"}
-        )
-        assert retired.status_code == 410
-        assert retired.json()["status"] == "auth_retired"
     assert "PRIVATE" not in response.text
-    assert "secret-eos-sentinel" not in caplog.text
 
 
 def test_unconfigured_signing_publishes_no_ephemeral_key(app):

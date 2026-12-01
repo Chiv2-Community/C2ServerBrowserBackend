@@ -178,14 +178,6 @@ async def exercise_python(client, server, admin_key):
         ),
     )
     assert yaml.safe_load(await call("send_swagger", str)) == contract()
-    assert (
-        await call(
-            "login",
-            models.StatusResponse,
-            410,
-            login_request=models.LoginRequest(token="retired"),
-        )
-    ).status == "auth_retired"
     assert not (await call("get_servers", models.ServerListResponse)).servers
     registration_request = models.ServerRegistrationRequest.from_json(
         {
@@ -219,23 +211,6 @@ async def exercise_python(client, server, admin_key):
             audience="https://browser.example",
             target_ip=server.host,
             target_port=7777,
-        ),
-    )
-    await call(
-        "issue_game_join_ticket",
-        models.StatusResponse,
-        410,
-        game_join_ticket_request=models.GameJoinTicketRequest(
-            challenge_id="a" * 43, secret="s" * 43
-        ),
-    )
-    await call(
-        "redeem_game_join_ticket",
-        models.StatusResponse,
-        410,
-        **credentials,
-        game_join_redemption_request=models.GameJoinRedemptionRequest(
-            ticket="a" * 43, playfab_id="ABC"
         ),
     )
     await call(

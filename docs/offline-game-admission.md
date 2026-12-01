@@ -42,5 +42,5 @@ do not assume separate in-memory registries coordinate.
 Do not log request bodies, proof secrets or JWTs. PlayFab IDs and IP addresses
 still need an appropriate operational privacy policy.
 
-Opaque issuance/redemption endpoints are retired (HTTP 410). Hosts do not call
+Opaque issuance/redemption endpoints have been deleted. Hosts do not call
 the backend to redeem signed admissions.

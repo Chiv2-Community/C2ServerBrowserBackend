@@ -15,9 +15,7 @@ from server_browser_models.models import (
     BanStatusResponse,
     Chivalry2Ports,
     IpListRequest,
-    LoginRequest,
-    GameJoinTicketRequest,
-    GameJoinRedemptionRequest,
+    GameAdmissionRequest,
     GameJoinChallengeRequest,
     MatchmakeRequest,
     MotdRequest,
@@ -84,12 +82,6 @@ def test_all_generated_operations_round_trip(
                         ),
                     )
                 ).status == 503
-                login = await call(
-                    "login", login_request=LoginRequest(token="eos-token")
-                )
-                assert login.status == 410
-                assert isinstance(login.body, StatusResponse)
-                assert login.body.status == "auth_retired"
                 assert "openapi:" in (await call("send_swagger")).body
                 assert (await call("get_servers")).body.servers == []
                 registration = await call(
@@ -123,23 +115,6 @@ def test_all_generated_operations_round_trip(
                         ),
                     )
                 ).status == 503
-                assert (
-                    await call(
-                        "issue_game_join_ticket",
-                        game_join_ticket_request=GameJoinTicketRequest(
-                            challenge_id="a" * 43, secret="s" * 43
-                        ),
-                    )
-                ).status == 410
-                assert (
-                    await call(
-                        "redeem_game_join_ticket",
-                        **credentials,
-                        game_join_redemption_request=GameJoinRedemptionRequest(
-                            ticket="a" * 43, playfab_id="ABC"
-                        ),
-                    )
-                ).status == 410
                 update = await call(
                     "update",
                     **credentials,
@@ -302,13 +277,13 @@ def test_client_escapes_path_parameters():
 def test_request_preparation_preserves_configured_headers():
     defaults = httpx.Headers({"content-type": "text/plain", "x-trace": "original"})
     arguments = request_arguments(
-        "login",
+        "issue_game_admission",
         {},
-        LoginRequest(token="test"),
+        GameAdmissionRequest(challenge_id="a" * 43, secret="s" * 43),
         base_url="http://example.test/prefix",
         default_headers=defaults,
     )
-    assert arguments["url"] == "http://example.test/prefix/api/v1/auth/login"
+    assert arguments["url"] == "http://example.test/prefix/api/v1/game-admissions"
     assert arguments["headers"]["content-type"] == "application/json"
     assert arguments["headers"]["x-trace"] == "original"
     arguments["headers"]["x-trace"] = "changed"

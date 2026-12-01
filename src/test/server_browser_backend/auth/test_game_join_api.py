@@ -112,7 +112,6 @@ def test_signed_admission_contains_only_verified_claims(signed_joining, caplog):
     assert admission(client, challenge).status_code == 401
     assert token not in caplog.text and "synthetic-proof" not in caplog.text
     verifier.verify.assert_called_once()
-    assert redeem(client, server, key, "a" * 43).status_code == 410
 
 
 @pytest.mark.parametrize(
@@ -193,14 +192,6 @@ def issue(client, **changes):
     )
 
 
-def redeem(client, server_id, key, ticket, playfab_id="ABC123"):
-    return client.post(
-        f"/api/v1/servers/{server_id}/game-join-tickets/redeem",
-        headers={"X-CHIV2-SERVER-BROWSER-KEY": key},
-        json={"ticket": ticket, "playfab_id": playfab_id},
-    )
-
-
 def test_challenge_is_single_use_and_jwt_is_not_retained(joining, caplog):
     client, service, verifier, server_id, key = joining
     grant = issue(client)
@@ -213,7 +204,6 @@ def test_challenge_is_single_use_and_jwt_is_not_retained(joining, caplog):
     ticket = grant.json()["ticket"]
     assert service._challenges == {}
     assert not hasattr(service, "tickets")
-    assert redeem(client, server_id, key, "a" * 43).status_code == 410
     assert ticket not in caplog.text
 
 
