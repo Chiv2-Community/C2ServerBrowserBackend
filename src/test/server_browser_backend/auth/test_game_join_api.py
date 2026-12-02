@@ -48,6 +48,27 @@ def joining(app, browser, tmp_path):
 SECRET = "s" * 43
 
 
+def test_offline_admission_without_verifier(monkeypatch, tmp_path):
+    from server_browser_backend import main
+
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("GAME_JOIN_AUDIENCE", "https://browser.example")
+    monkeypatch.setattr(main, "_configured_verifier_session", lambda: pytest.fail("verifier requested"))
+    with TestClient(main.create_offline_admission_app(), client=("198.51.100.1",12345)) as client:
+        registered = client.post("/api/v1/servers", json={
+            "ports":{"game":7777,"a2s":7778,"ping":7779},"name":"offline","description":"",
+            "current_map":"test","player_count":0,"max_players":32,
+        })
+        assert registered.is_success
+        challenge = begin(client)
+        assert challenge.headers["X-PlayFab-Validation"] == "disabled"
+        grant = admission(client, challenge.json()["challenge_id"])
+        assert grant.is_success and grant.json()["ticket"]
+        assert not admission(client, challenge.json()["challenge_id"]).is_success
+        missing = client.get("/absent")
+        assert missing.status_code == 404 and missing.headers["X-PlayFab-Validation"] == "disabled"
+
+
 @pytest.mark.parametrize(
     "method,path",
     [

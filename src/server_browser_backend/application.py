@@ -11,7 +11,8 @@ from server_browser_models.runtime import (DictKeyError, DictTypeError,
                                            SchemaValidationError, contract)
 from server_browser_server.apis.api_v1_api_base import BaseApiV1Api
 from server_browser_server.apis.chiv2_compat_api_base import BaseChiv2CompatApi
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from server_browser_backend import error_handlers
 from server_browser_backend.ip_address import canonical_address, canonical_network
@@ -68,7 +69,14 @@ class Application(FastAPI):
         # updates this per-request scope before endpoints and access logging.
         token = request_scope.set(scope if scope["type"] == "http" else None)
         try:
-            await super().__call__(scope, receive, send)
+            async def send_response(message: Message) -> None:
+                if message["type"] == "http.response.start":
+                    headers = MutableHeaders(scope=message)
+                    headers["X-PlayFab-Validation"] = self.validation_header
+                    headers.append("Access-Control-Expose-Headers", "X-PlayFab-Validation")
+                await send(message)
+
+            await super().__call__(scope, receive, send_response)
         except BaseException as exc:
             # Uvicorn logs escaping errors after the request context is reset.
             setattr(exc, "_request_log_ip", requestor_ip(request_scope.get()))
@@ -76,9 +84,10 @@ class Application(FastAPI):
         finally:
             request_scope.reset(token)
 
-    def __init__(self, browser_api: BaseApiV1Api, compatibility_api: BaseChiv2CompatApi, *, debug_mode: bool, trusted_proxies: tuple[str, ...] = ("127.0.0.1/32", "::1/128")):
+    def __init__(self, browser_api: BaseApiV1Api, compatibility_api: BaseChiv2CompatApi, *, debug_mode: bool, playfab_validation: bool = True, trusted_proxies: tuple[str, ...] = ("127.0.0.1/32", "::1/128")):
         super().__init__(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
         self.browser_api = browser_api
+        self.validation_header = "enabled" if playfab_validation else "disabled"
         self.compatibility_api = compatibility_api
         self.add_middleware(ForwardedHeaders, trusted_proxies=trusted_proxies)
         self.exception_handler(JsonMissing)(error_handlers.handle_json_missing)

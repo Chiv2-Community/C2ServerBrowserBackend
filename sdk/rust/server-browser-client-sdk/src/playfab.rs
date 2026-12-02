@@ -1,6 +1,6 @@
 //! Account-control proofs. Player sessions go only to the fixed `PlayFab` host.
 use crate::{
-    models::{GameAdmissionRequest, GameJoinChallengeRequest},
+    models::{GameAdmissionRequest, GameJoinChallengeRequest, GameJoinChallengeResponse},
     HttpTransport,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -161,35 +161,104 @@ pub async fn issue_admission(
     claimed: &str,
     session: &str,
 ) -> Option<AdmissionAttempt> {
-    if trusted_backend(backend).as_deref() != Some(backend) || target.port() == 0 {
-        return None;
-    }
-    let playfab = PlayFab {
-        client: reqwest::Client::builder()
-            .timeout(Duration::from_secs(5))
-            .connect_timeout(Duration::from_secs(3))
-            .redirect(reqwest::redirect::Policy::none())
-            .no_proxy()
-            .build()
-            .ok()?,
-        session,
-        endpoint: "https://EBF8D.playfabapi.com/Client",
-    };
-    issue_with(backend, target, claimed, &playfab).await
+    issue_with_session(backend, target, claimed, || async {
+        Some(session.to_owned())
+    })
+    .await
 }
 
-async fn issue_with(
+/// Negotiate proof policy per challenge. Request the local credential only for verified admissions.
+pub async fn issue_with_session<F, Fut>(
     backend: &str,
     target: SocketAddr,
     claimed: &str,
-    playfab: &PlayFab<'_>,
-) -> Option<AdmissionAttempt> {
+    session: F,
+) -> Option<AdmissionAttempt>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Option<String>>,
+{
+    issue_with(
+        backend,
+        target,
+        claimed,
+        session,
+        "https://EBF8D.playfabapi.com/Client",
+    )
+    .await
+}
+
+async fn issue_with<F, Fut>(
+    backend: &str,
+    target: SocketAddr,
+    claimed: &str,
+    session: F,
+    endpoint: &str,
+) -> Option<AdmissionAttempt>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Option<String>>,
+{
+    if trusted_backend(backend).as_deref() != Some(backend)
+        || target.port() == 0
+        || claimed.is_empty()
+        || claimed.len() > 64
+        || !claimed.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .connect_timeout(Duration::from_secs(3))
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .build()
+        .ok()?;
+    let id = claimed.to_ascii_uppercase();
+    let secret = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
+    let commitment = format!("{:x}", Sha256::digest(secret.as_bytes()));
+    let (challenge, offline) = begin(&client, backend, target, &id, &commitment).await?;
+    let proof = proof_value(
+        backend,
+        &challenge.server_id,
+        &id,
+        &challenge.challenge_id,
+        &commitment,
+    )?;
+    let transport = HttpTransport::new(backend, None).ok()?;
+    let issue = async {
+        tokio::time::timeout(
+            Duration::from_secs(7),
+            api_v1_api::issue_game_admission(
+                transport.configuration(),
+                GameAdmissionRequest::new(challenge.challenge_id, secret),
+            ),
+        )
+        .await
+        .ok()?
+        .ok()
+        .filter(|ticket| {
+            ticket.server_id == challenge.server_id && admission_ticket(&ticket.ticket)
+        })
+        .map(|ticket| ticket.ticket)
+    };
+    if offline {
+        return Some(AdmissionAttempt {
+            ticket: issue.await,
+            cleanup_verified: true,
+        });
+    }
+    let credential = session().await?;
+    let playfab = PlayFab {
+        client,
+        session: &credential,
+        endpoint,
+    };
     let account = playfab.call("GetAccountInfo", json!({})).await?;
     let id = account.pointer("/data/AccountInfo/PlayFabId")?.as_str()?;
     if !id.eq_ignore_ascii_case(claimed) {
         return None;
     }
-    let id = id.to_ascii_uppercase();
     let existing = playfab.data().await?;
     if let Some(record) = existing.get(PROOF_KEY) {
         let value = record.get("Value")?.as_str()?;
@@ -200,32 +269,6 @@ async fn issue_with(
             return None;
         }
     }
-    let secret = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
-    let commitment = format!("{:x}", Sha256::digest(secret.as_bytes()));
-    let transport = HttpTransport::new(backend, None).ok()?;
-    let challenge = tokio::time::timeout(
-        Duration::from_secs(7),
-        api_v1_api::begin_game_join_challenge(
-            transport.configuration(),
-            GameJoinChallengeRequest::new(
-                id.clone(),
-                commitment.clone(),
-                backend.to_owned(),
-                target.ip().to_string(),
-                i32::from(target.port()),
-            ),
-        ),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    let proof = proof_value(
-        backend,
-        &challenge.server_id,
-        &id,
-        &challenge.challenge_id,
-        &commitment,
-    )?;
     let published = playfab
         .call(
             "UpdateUserData",
@@ -233,23 +276,7 @@ async fn issue_with(
         )
         .await
         .is_some();
-    let ticket = if published {
-        tokio::time::timeout(
-            Duration::from_secs(7),
-            api_v1_api::issue_game_admission(
-                transport.configuration(),
-                GameAdmissionRequest::new(challenge.challenge_id, secret),
-            ),
-        )
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .filter(|ticket| ticket.server_id == challenge.server_id)
-        .filter(|ticket| admission_ticket(&ticket.ticket))
-        .map(|ticket| ticket.ticket)
-    } else {
-        None
-    };
+    let ticket = if published { issue.await } else { None };
     let own_value = playfab.data().await.and_then(|data| {
         data.get(PROOF_KEY)?
             .get("Value")?
@@ -269,6 +296,44 @@ async fn issue_with(
         ticket,
         cleanup_verified,
     })
+}
+
+fn proof_disabled(headers: &reqwest::header::HeaderMap) -> bool {
+    let mut values = headers.get_all("x-playfab-validation").iter();
+    values.next().is_some_and(|v| v.as_bytes() == b"disabled") && values.next().is_none()
+}
+
+async fn begin(
+    client: &reqwest::Client,
+    backend: &str,
+    target: SocketAddr,
+    id: &str,
+    commitment: &str,
+) -> Option<(GameJoinChallengeResponse, bool)> {
+    let mut response = client
+        .post(format!("{backend}/api/v1/auth/challenge"))
+        .json(&GameJoinChallengeRequest::new(
+            id.to_owned(),
+            commitment.to_owned(),
+            backend.to_owned(),
+            target.ip().to_string(),
+            i32::from(target.port()),
+        ))
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let offline = proof_disabled(response.headers());
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if chunk.len() > 65536 - body.len() {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Some((serde_json::from_slice(&body).ok()?, offline))
 }
 
 #[cfg(test)]

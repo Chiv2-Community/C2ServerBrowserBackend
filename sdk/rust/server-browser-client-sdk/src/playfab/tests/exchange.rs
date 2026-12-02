@@ -39,6 +39,61 @@ fn respond(stream: &mut TcpStream, status: u16, body: &Value) {
     stream.write_all(&body).unwrap();
 }
 
+#[tokio::test]
+async fn offline_admission_never_requests_a_session() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}", listener.local_addr().unwrap());
+    let worker = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let (_, challenge) = read_request(&mut stream);
+        let body =
+            json!({"challenge_id":"c".repeat(43),"server_id":"server","expires_at":2_000_000_000})
+                .to_string();
+        write!(stream,"HTTP/1.1 200 OK\r\nX-PlayFab-Validation: disabled\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+        let (mut stream, _) = listener.accept().unwrap();
+        let (_, issue) = read_request(&mut stream);
+        assert_eq!(
+            challenge["commitment"],
+            format!(
+                "{:x}",
+                Sha256::digest(issue["secret"].as_str().unwrap().as_bytes())
+            )
+        );
+        respond(
+            &mut stream,
+            200,
+            &json!({"ticket":"h.p.s","server_id":"server","expires_at":2_000_000_000}),
+        );
+    });
+    let result = issue_with_session(
+        &issuer,
+        "127.0.0.1:7777".parse().unwrap(),
+        "abc",
+        || async { panic!("offline mode requested a credential") },
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.ticket.as_deref(), Some("h.p.s"));
+    worker.join().unwrap();
+}
+
+#[test]
+fn ambiguous_policy_requires_verification() {
+    for values in [
+        vec![],
+        vec!["enabled"],
+        vec!["unknown"],
+        vec!["disabled, enabled"],
+        vec!["disabled", "disabled"],
+    ] {
+        let mut headers = reqwest::header::HeaderMap::new();
+        for value in values {
+            headers.append("x-playfab-validation", value.parse().unwrap());
+        }
+        assert!(!proof_disabled(&headers));
+    }
+}
+
 fn fixture(
     publish_status: u16,
     issue_status: u16,
@@ -131,19 +186,15 @@ async fn exchange_preserves_credential_boundary_and_cleans_after_failures() {
         (200, 200, true),
     ] {
         let (issuer, endpoint, backend, provider) = fixture(publish, issue, foreign);
-        let playfab = PlayFab {
-            client: reqwest::Client::builder()
-                .no_proxy()
-                .timeout(Duration::from_secs(5))
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .unwrap(),
-            session: "private-player-session",
-            endpoint: &endpoint,
-        };
-        let result = issue_with(&issuer, "127.0.0.1:7777".parse().unwrap(), "abc", &playfab)
-            .await
-            .unwrap();
+        let result = issue_with(
+            &issuer,
+            "127.0.0.1:7777".parse().unwrap(),
+            "abc",
+            || async { Some("private-player-session".to_owned()) },
+            &endpoint,
+        )
+        .await
+        .unwrap();
         assert_eq!(result.ticket.is_some(), publish == 200 && issue == 200);
         assert_eq!(result.cleanup_verified, !foreign);
         backend.join().unwrap();

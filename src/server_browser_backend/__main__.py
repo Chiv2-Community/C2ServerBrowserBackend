@@ -6,13 +6,18 @@ import os
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the server-browser backend.")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--no-playfab-validation",
         action="store_true",
         help="Disable PlayFab-backed game admission; no verifier session is required.",
     )
+    mode.add_argument("--no-playfab-verify", action="store_true",
+                      help="Issue signed admissions for self-claimed accounts (isolated testing only).")
     args, extra = parser.parse_known_args()
-    if not args.no_playfab_validation:
+    if args.no_playfab_verify and not os.environ.get("GAME_JOIN_AUDIENCE"):
+        parser.error("--no-playfab-verify requires GAME_JOIN_AUDIENCE")
+    if not (args.no_playfab_validation or args.no_playfab_verify):
         from server_browser_backend.main import _configured_verifier_session
 
         try:
@@ -28,6 +33,8 @@ def main() -> None:
     factory = (
         "create_unvalidated_app" if args.no_playfab_validation else "create_default_app"
     )
+    if args.no_playfab_verify:
+        factory = "create_offline_admission_app"
     os.execvp(
         "uvicorn",
         [
