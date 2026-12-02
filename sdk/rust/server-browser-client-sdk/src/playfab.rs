@@ -226,13 +226,6 @@ where
     {
         return None;
     }
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .connect_timeout(Duration::from_secs(3))
-        .redirect(reqwest::redirect::Policy::none())
-        .no_proxy()
-        .build()
-        .ok()?;
     let id = claimed.to_ascii_uppercase();
     let secret = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
     let commitment = format!("{:x}", Sha256::digest(secret.as_bytes()));
@@ -273,12 +266,19 @@ where
         })
         .map(|ticket| ticket.ticket)
     };
-    if response.play_fab_validation == api_v1_api::PlayFabValidation::Disabled {
+    if response.play_fab_validation == server_browser_models::PlayFabValidation::Disabled {
         return Some(AdmissionAttempt {
             ticket: issue.await,
             cleanup_verified: true,
         });
     }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .connect_timeout(Duration::from_secs(3))
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .build()
+        .ok()?;
     let credential = session().await?;
     let playfab = PlayFab {
         client,

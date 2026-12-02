@@ -165,16 +165,10 @@ pub async fn add_to_verified_list(
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlayFabValidation {
-    Enabled,
-    Disabled,
-}
-
 #[derive(Debug)]
 pub struct BeginGameJoinChallengeResponse {
     pub body: models::GameJoinChallengeResponse,
-    pub play_fab_validation: PlayFabValidation,
+    pub play_fab_validation: models::PlayFabValidation,
 }
 /// Typed HTTP errors from [`begin_game_join_challenge`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -212,8 +206,8 @@ pub async fn begin_game_join_challenge(
             values.next().and_then(|value| value.to_str().ok()),
             values.next(),
         ) {
-            (Some("disabled"), None) => PlayFabValidation::Disabled,
-            _ => PlayFabValidation::Enabled,
+            (Some("disabled"), None) => models::PlayFabValidation::Disabled,
+            _ => models::PlayFabValidation::Enabled,
         }
     };
     let content_type = resp
@@ -694,9 +688,9 @@ pub enum IssueGameAdmissionError {
     UnknownValue(serde_json::Value),
 }
 
-/// Issue a signed game admission after `PlayFab` account-control verification
+/// Issue a signed game admission with `PlayFab` account-control verification by default
 ///
-/// Consumes the account-control challenge and independently reads the claimant's public `PlayFab` commitment.  Only `PlayFab` account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
+/// Consumes the account-control challenge and, by default, independently reads the claimant's public `PlayFab` commitment.  By default, only `PlayFab` account control is attested. Explicit isolated `--no-playfab-verify` mode requires `GAME_JOIN_AUDIENCE` and signs self-claimed identities without account-control verification. `--no-playfab-validation` instead disables issuance. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub (self-claimed in isolated offline mode), are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
 ///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.

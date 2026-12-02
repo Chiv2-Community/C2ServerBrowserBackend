@@ -104,10 +104,11 @@ def normalize_response_headers(spec: dict) -> None:
     for _, operation in operations(spec):
         if not (wire := operation.get("x-rust-response-header")):
             continue
-        response = operation["responses"]["200"]
+        response = resolve_component(spec, operation["responses"]["200"])
         header = response["headers"][wire]
-        name = header["$ref"].rsplit("/", 1)[1]
-        schema = resolve_component(spec, header)["schema"]
+        schema_ref = resolve_component(spec, header)["schema"]
+        name = schema_ref["$ref"].rsplit("/", 1)[1]
+        schema = resolve_component(spec, schema_ref)
         operation["x-rust-header"] = {
             "wire": wire, "type": name, "field": re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower(),
             "variants": [{"literal": v, "variant": v.title(), "nondefault": v != schema["default"]} for v in schema["enum"]],

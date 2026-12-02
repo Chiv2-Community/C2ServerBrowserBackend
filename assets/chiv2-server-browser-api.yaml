@@ -40,13 +40,13 @@ paths:
     post:
       operationId: issue_game_admission
       tags: [ApiV1]
-      summary: Issue a signed game admission after `PlayFab` account-control verification
+      summary: Issue a signed game admission with `PlayFab` account-control verification by default
       description: |
-        Consumes the account-control challenge and independently reads the claimant's public `PlayFab` commitment.
+        Consumes the account-control challenge and, by default, independently reads the claimant's public `PlayFab` commitment.
 
-        Only `PlayFab` account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.
+        By default, only `PlayFab` account control is attested. Explicit isolated `--no-playfab-verify` mode requires `GAME_JOIN_AUDIENCE` and signs self-claimed identities without account-control verification. `--no-playfab-validation` instead disables issuance. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.
 
-        Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
+        Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub (self-claimed in isolated offline mode), are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
       requestBody:
         required: true
         content:
@@ -56,7 +56,7 @@ paths:
       responses:
         default: *ApiError
         '200':
-          description: Signed admission containing verified identities only
+          description: Signed admission containing a verified identity by default, or a self-claimed identity in isolated offline mode
           headers:
             X-PlayFab-Validation:
               $ref: '#/components/headers/PlayFabValidation'
@@ -720,10 +720,12 @@ components:
     PlayFabValidation:
       description: Account-control policy. Missing, unknown, or repeated values require verification.
       schema:
-        type: string
-        enum: [enabled, disabled]
-        default: enabled
+        $ref: '#/components/schemas/PlayFabValidation'
   schemas:
+    PlayFabValidation:
+      type: string
+      enum: [enabled, disabled]
+      default: enabled
     GameAdmissionClaims:
       type: object
       additionalProperties: false

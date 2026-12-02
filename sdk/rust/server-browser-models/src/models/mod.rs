@@ -28,6 +28,8 @@ pub mod model_mod;
 pub use self::model_mod::Mod;
 pub mod motd_request;
 pub use self::motd_request::MotdRequest;
+pub mod play_fab_validation;
+pub use self::play_fab_validation::PlayFabValidation;
 pub mod playfab_error_response;
 pub use self::playfab_error_response::PlayfabErrorResponse;
 pub mod playfab_game;

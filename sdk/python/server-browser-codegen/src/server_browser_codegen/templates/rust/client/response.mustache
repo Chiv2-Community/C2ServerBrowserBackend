@@ -7,10 +7,10 @@
         match (values.next().and_then(|value| value.to_str().ok()), values.next()) {
             {{#variants}}
             {{#nondefault}}
-            (Some("{{literal}}"), None) => {{type}}::{{variant}},
+            (Some("{{literal}}"), None) => models::{{type}}::{{variant}},
             {{/nondefault}}
             {{/variants}}
-            _ => {{type}}::{{fallback}},
+            _ => models::{{type}}::{{fallback}},
         }
     };
     {{/vendorExtensions.x-rust-header}}

@@ -3,9 +3,11 @@
 See the [authentication sequence](unchained-authentication.md) for the shared
 Steam/Epic account-control flow and host trust boundary.
 
-The client proves PlayFab control through a short-lived public commitment.
+By default, the client proves PlayFab control through a short-lived public commitment.
 Its reusable PlayFab session goes only to PlayFab. An independently provisioned
 backend verifier reads the commitment directly from PlayFab.
+Explicit [isolated offline mode](#isolated-tests-without-playfab) instead signs
+self-claimed identities without PlayFab verification.
 
 ## Endpoints
 
@@ -22,7 +24,8 @@ The backend issues a version-2 RS256 JWT:
 
 - `typ=unchained-game-join+jwt`, `purpose=unchained.game-join`.
 - Exact configured issuer and `aud=urn:unchained:server:<registration UUID>`.
-- Canonical verified PlayFab ID in `sub`; no EOS or storefront claims.
+- Canonical PlayFab ID in `sub`, verified by default or self-claimed in isolated
+  offline mode; no EOS or storefront claims.
 - `iat=nbf`, maximum 60-second lifetime, random UUID `jti`.
 
 Hosts verify cached JWKS, claims, registration lease and replay state locally.
@@ -59,7 +62,8 @@ registrations and keys, so hosts must re-register and clients obtain fresh token
 The backend retains bounded pending account-control challenges, rate-limit
 state and the existing live registry. It does not retain issued JWTs or player
 provider tokens and has no account/ticket SQLite storage. Signing keys and the
-operator's independent verifier session remain necessary service credentials.
+operator's independent verifier session remain necessary service credentials in
+verified mode; isolated offline mode needs no verifier session.
 
 Run one registry/service graph per process. Restart invalidates pending
 challenges and registrations. Multi-worker scaling requires shared routing/state;

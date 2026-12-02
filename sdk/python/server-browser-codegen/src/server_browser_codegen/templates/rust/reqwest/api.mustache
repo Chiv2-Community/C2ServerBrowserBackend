@@ -10,17 +10,10 @@ use super::{Error, configuration, ContentType};
 {{#operations}}
 {{#operation}}
 {{#vendorExtensions.x-rust-header}}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum {{type}} {
-    {{#variants}}
-    {{variant}},
-    {{/variants}}
-}
-
 #[derive(Debug)]
 pub struct {{operationIdCamelCase}}Response {
     pub body: {{{returnType}}},
-    pub {{field}}: {{type}},
+    pub {{field}}: models::{{type}},
 }
 {{/vendorExtensions.x-rust-header}}
 /// Typed HTTP errors from [`{{operationId}}`].

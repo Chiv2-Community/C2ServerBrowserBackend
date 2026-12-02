@@ -1,7 +1,23 @@
 use serde_json::json;
 use server_browser_models::{
-    BanStatusResponse, ServerListResponse, ServerListingItem, ServerResponse,
+    BanStatusResponse, PlayFabValidation, ServerListResponse, ServerListingItem, ServerResponse,
 };
+
+#[test]
+fn header_policy_roundtrips_without_client() {
+    assert_eq!(PlayFabValidation::default(), PlayFabValidation::Enabled);
+    for (wire, policy) in [
+        ("enabled", PlayFabValidation::Enabled),
+        ("disabled", PlayFabValidation::Disabled),
+    ] {
+        assert_eq!(
+            serde_json::from_value::<PlayFabValidation>(json!(wire)).unwrap(),
+            policy
+        );
+        assert_eq!(serde_json::to_value(policy).unwrap(), json!(wire));
+    }
+    assert!(serde_json::from_value::<PlayFabValidation>(json!("unknown")).is_err());
+}
 
 #[test]
 fn ban_status_decodes_boolean_not_text() {
