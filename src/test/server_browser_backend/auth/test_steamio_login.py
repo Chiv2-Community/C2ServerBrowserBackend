@@ -69,6 +69,8 @@ def test_legacy_ticket_exchange_is_inside_activation_and_cleanup(
     import steam
 
     events = []
+    ticket = object.__new__(steam.AuthenticationTicket)
+    ticket._ticket = steam.utils.StructIO(b"ticket")
 
     class Client:
         async def __aenter__(self):
@@ -92,7 +94,7 @@ def test_legacy_ticket_exchange_is_inside_activation_and_cleanup(
         async def create_authentication_ticket(self):
             events.append("activate")
             try:
-                yield b"ticket"
+                yield ticket
             finally:
                 events.append("revoke")
 
@@ -117,6 +119,12 @@ def test_legacy_ticket_exchange_is_inside_activation_and_cleanup(
             asyncio.run(steamio_login._login("private-refresh"))["PlayFabId"] == "ABC"
         )
     assert events == ["activate", "revoke", "close", "exit"]
+
+
+@pytest.mark.parametrize("serialized", [b"", b"\x14\x00\x00\x00", b"invalid-ticket"])
+def test_playfab_ticket_rejects_unexpected_serialization(serialized):
+    with pytest.raises(SessionUnavailable):
+        steamio_login._playfab_ticket(serialized)
 
 
 def test_backend_wires_headless_provider_lazily(tmp_path, monkeypatch):

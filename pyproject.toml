@@ -16,7 +16,7 @@ dependencies = [
     "PyJWT[crypto]>=2.15.0",
     "cryptography>=50.0.0",
     # fix/verifier-security: keep non-uv installers on the audited fork too.
-    "steamio @ git+https://github.com/Jacoby6000/steam.py.git@1018fbd076a7acd7ba463550faa92f30ef767c9c",
+    "steamio @ git+https://github.com/Jacoby6000/steam.py.git@1b11de746005f2d262fd4d4cc5a89a1bc92f3daa",
 ]
 
 [dependency-groups]

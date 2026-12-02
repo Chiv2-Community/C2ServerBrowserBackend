@@ -13,7 +13,7 @@ renewal manager; neither handles joining-player Steam sessions.
 
 The dependency comes from
 [`Jacoby6000/steam.py`, `fix/verifier-security`](https://github.com/Jacoby6000/steam.py/tree/fix/verifier-security).
-`pyproject.toml` and `uv.lock` pin commit `1018fbd076a7acd7ba463550faa92f30ef767c9c`, combining
+`pyproject.toml` and `uv.lock` pin commit `1b11de746005f2d262fd4d4cc5a89a1bc92f3daa`, combining
 credential-log redaction, ticket cleanup, bounded multi-message decompression,
 and maintained dependencies. Python 3.11+ is required; the image uses 3.12.
 
@@ -37,11 +37,12 @@ acquisition without printing the credential:
 uv run python -m server_browser_backend.auth.steamio_login /run/secrets/verifier-steam-refresh-token
 ```
 
-**Do not enable this provider yet:** live probes accepted the underlying steamio
-ticket buffer, but rejected `bytes(ticket)`, which the current provider submits.
-A backend PlayFab encoding adapter is still required; the library's serialization
-has not been changed. The probes used `TicketIsServiceSpecific=false`, not the
-service-specific ticket used by the native provider.
+The backend's PlayFab adapter removes steamio's extra four-byte serialization
+prefix before exchanging the ticket. The library's serialization is unchanged.
+Live probes accepted this underlying ticket buffer and rejected the prefixed
+form. The probes used `TicketIsServiceSpecific=false`, not the service-specific
+ticket used by the native provider. The complete unattended provider still needs
+deployment validation; the encoding change has only been tested offline.
 
 The live probes validated ticket cancellation, existing PlayFab-session reads
 after cancellation, and replacement tickets on the same Steam connection. See

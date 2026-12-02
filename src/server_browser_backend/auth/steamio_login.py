@@ -72,7 +72,7 @@ async def _login(token: str) -> dict:
                 ).create_authentication_ticket() as ticket:
                     return await asyncio.to_thread(
                         _exchange_ticket,
-                        bytes(ticket).hex(),
+                        _playfab_ticket(bytes(ticket)),
                         service_specific=False,
                     )
         finally:
@@ -81,6 +81,13 @@ async def _login(token: str) -> dict:
             finally:
                 login.cancel()
                 await asyncio.gather(login, return_exceptions=True)
+
+
+def _playfab_ticket(serialized: bytes) -> str:
+    # PlayFab needs the raw ticket, without steamio's extra uint32(20) prefix.
+    if len(serialized) <= 4 or not serialized.startswith(b"\x14\x00\x00\x00"):
+        raise SessionUnavailable()
+    return serialized[4:].hex()
 
 
 if __name__ == "__main__":
