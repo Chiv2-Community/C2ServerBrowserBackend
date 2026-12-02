@@ -4,6 +4,9 @@ The backend requires its own PlayFab verifier session by default. Joining player
 never supply this session. Use a dedicated Steam account already linked to
 Chivalry 2's PlayFab title; bootstrap never creates or links accounts.
 
+The verifier Steam account must **own Chivalry 2 and have launched it at least
+once** before provisioning a verifier session.
+
 ## Terminal QR login
 
 Choose a credential file and run the interactive login command:
