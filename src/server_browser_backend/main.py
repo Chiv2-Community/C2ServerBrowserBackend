@@ -111,7 +111,7 @@ def create_default_app(*, no_playfab_validation: bool = False, no_playfab_verify
     game_signing = SigningKeys()
     if bool(verifier_session or no_playfab_verify) != bool(audience):
         raise ValueError(
-            "Game join validation requires both an independent verifier session and GAME_JOIN_AUDIENCE"
+            "Game join validation requires both an independent verifier session and --game-join-audience"
         )
     if isinstance(verifier_session, ManagedVerifierSession):
         verifier_session.ticket()

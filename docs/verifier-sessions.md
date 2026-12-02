@@ -39,11 +39,10 @@ Use the same file and configure the backend's public audience:
 
 ```sh
 export STEAM_SESSION_FILE="$PWD/config/verifier-session.json"
-export GAME_JOIN_AUDIENCE=https://browser.example
-./run.sh
+./run.sh --game-join-audience https://browser.example
 ```
 
-Alternatively, run `uv run --locked server-browser`.
+Alternatively, run `uv run --locked server-browser --game-join-audience https://browser.example`.
 
 Startup rejects missing, malformed, shared-readable, symlinked, or mismatched
 credential files. A fresh saved PlayFab session is reused. On scheduled renewal
@@ -80,7 +79,8 @@ docker run --rm -it \
   ghcr.io/chiv2-community/c2serverbrowserbackend:latest
 ```
 
-Start the server with that volume, `STEAM_SESSION_FILE` and `GAME_JOIN_AUDIENCE`.
+Start the server with that volume, `STEAM_SESSION_FILE` and
+`--game-join-audience https://browser.example` after the image name.
 Do not mount only the file: atomic replacement and renewal require a writable
 directory. No Steam desktop client or native Steamworks library is needed for
 QR/headless mode.
@@ -98,7 +98,7 @@ Existing alternatives remain available, but must not be combined with an explici
   `GAME_JOIN_VERIFIER_PLAYFAB_ID`: legacy private raw-token file.
 
 Managed alternatives acquire a session during startup; acquisition failure stops
-startup. All validation-enabled modes require `GAME_JOIN_AUDIENCE`.
+startup. All admission-issuing modes require `--game-join-audience URL`.
 
 The audited steamio fork is pinned in `pyproject.toml` and `uv.lock`. PlayFab
 ticket adaptation remains in the backend; library serialization is unchanged.

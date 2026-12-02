@@ -19,7 +19,10 @@ def test_real_entrypoint_exits_without_a_session(tmp_path):
     }
     environment.update(CONFIG_DIR=str(tmp_path), ADMIN_KEY="test-admin")
     result = subprocess.run(
-        [sys.executable, "-m", "server_browser_backend", "--port", "0"],
+        [
+            sys.executable, "-m", "server_browser_backend",
+            "--game-join-audience", "https://browser.example", "--port", "0",
+        ],
         env=environment,
         capture_output=True,
         text=True,
@@ -29,12 +32,21 @@ def test_real_entrypoint_exits_without_a_session(tmp_path):
 
 
 @pytest.mark.parametrize("configured", [False, True])
-@pytest.mark.parametrize("disabled", [False, True])
+@pytest.mark.parametrize(
+    "mode,factory",
+    [
+        ([], "create_default_app"),
+        (["--no-playfab-validation"], "create_unvalidated_app"),
+        (["--no-playfab-verify"], "create_offline_admission_app"),
+    ],
+)
 def test_entrypoint_passes_environment_and_extra_arguments_to_uvicorn(
-    tmp_path, configured, disabled
+    tmp_path, configured, mode, factory
 ):
     executable = tmp_path / "uvicorn"
-    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    executable.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$GAME_JOIN_AUDIENCE"\nprintf "%s\\n" "$@"\n'
+    )
     executable.chmod(0o755)
     environment = {
         key: value
@@ -44,7 +56,7 @@ def test_entrypoint_passes_environment_and_extra_arguments_to_uvicorn(
     }
     environment["PATH"] = str(tmp_path) + os.pathsep + environment["PATH"]
     environment["GAME_JOIN_VERIFIER_SESSION_TICKET"] = "test-session"
-    environment["GAME_JOIN_AUDIENCE"] = "https://browser.example"
+    environment["GAME_JOIN_AUDIENCE"] = "https://stale.example"
     settings = (
         {
             "UVICORN_HOST": "::",
@@ -62,7 +74,9 @@ def test_entrypoint_passes_environment_and_extra_arguments_to_uvicorn(
         [
             "bash",
             str(SCRIPT),
-            *(["--no-playfab-validation"] if disabled else []),
+            *mode,
+            "--game-join-audience",
+            "https://browser.example",
             "--limit-concurrency",
             "7",
         ],
@@ -73,7 +87,8 @@ def test_entrypoint_passes_environment_and_extra_arguments_to_uvicorn(
     )
 
     assert result.stdout.splitlines() == [
-        f"server_browser_backend.main:{'create_unvalidated_app' if disabled else 'create_default_app'}",
+        "https://browser.example",
+        f"server_browser_backend.main:{factory}",
         "--factory",
         "--host",
         settings.get("UVICORN_HOST", "0.0.0.0"),
@@ -91,6 +106,37 @@ def test_entrypoint_passes_environment_and_extra_arguments_to_uvicorn(
     ]
 
 
+@pytest.mark.parametrize("mode", [[], ["--no-playfab-verify"]])
+def test_audience_environment_does_not_replace_required_flag(mode):
+    result = subprocess.run(
+        [sys.executable, "-m", "server_browser_backend", *mode],
+        env={**os.environ, "GAME_JOIN_AUDIENCE": "https://browser.example"},
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 2
+
+
+def test_disabled_admission_needs_no_audience(tmp_path):
+    executable = tmp_path / "uvicorn"
+    executable.write_text('#!/bin/sh\nprintf "%s" "$GAME_JOIN_AUDIENCE"\n')
+    executable.chmod(0o755)
+    result = subprocess.run(
+        [sys.executable, "-m", "server_browser_backend", "--no-playfab-validation"],
+        env={
+            **os.environ,
+            "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+            "GAME_JOIN_AUDIENCE": "https://stale.example",
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    assert result.stdout == ""
+
+
 @pytest.mark.parametrize("version", ["latest", "1.2.3"])
 def test_docker_launcher_uses_published_image_and_entrypoint_defaults(
     tmp_path, version
@@ -99,11 +145,13 @@ def test_docker_launcher_uses_published_image_and_entrypoint_defaults(
     executable.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
     executable.chmod(0o755)
     result = subprocess.run(
-        ["bash", str(ROOT / "run-in-docker.sh"), "-v", version, "-k", "test key"],
+        [
+            "bash", str(ROOT / "run-in-docker.sh"), "-v", version, "-k", "test key",
+            "--", "--game-join-audience", "https://browser.example",
+        ],
         cwd=tmp_path,
         env={
             **os.environ,
-            "GAME_JOIN_AUDIENCE": "https://browser.example",
             "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
         },
         capture_output=True,
@@ -118,11 +166,11 @@ def test_docker_launcher_uses_published_image_and_entrypoint_defaults(
         "ADMIN_KEY=test key",
         "-e",
         "CONFIG_DIR=/config",
-        "-e",
-        "GAME_JOIN_AUDIENCE=https://browser.example",
         "-v",
         f"{tmp_path}/config:/config",
         "-it",
         f"ghcr.io/chiv2-community/c2serverbrowserbackend:{version}",
+        "--game-join-audience",
+        "https://browser.example",
     ]
     assert (tmp_path / "config").is_dir()

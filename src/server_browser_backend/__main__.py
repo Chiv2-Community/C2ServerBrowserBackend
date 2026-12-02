@@ -14,21 +14,26 @@ def main() -> None:
     )
     mode.add_argument("--no-playfab-verify", action="store_true",
                       help="Issue signed admissions for self-claimed accounts (isolated testing only).")
+    parser.add_argument(
+        "--game-join-audience",
+        metavar="URL",
+        help="Canonical public backend URL used as the admission issuer (required unless admission is disabled).",
+    )
     args, extra = parser.parse_known_args()
-    if args.no_playfab_verify and not os.environ.get("GAME_JOIN_AUDIENCE"):
-        parser.error("--no-playfab-verify requires GAME_JOIN_AUDIENCE")
+    if not args.no_playfab_validation and not args.game_join_audience:
+        parser.error("admission issuance requires --game-join-audience URL")
+    # Pass CLI configuration to Uvicorn's worker factories, replacing inherited values.
+    os.environ["GAME_JOIN_AUDIENCE"] = args.game_join_audience or ""
     if not (args.no_playfab_validation or args.no_playfab_verify):
         from server_browser_backend.main import _configured_verifier_session
 
         try:
             _configured_verifier_session()
-            if not os.environ.get("GAME_JOIN_AUDIENCE"):
-                raise ValueError()
         except ValueError:
             parser.exit(
                 1,
                 "Verifier session unavailable. Run server-browser-login using STEAM_SESSION_FILE "
-                "and configure GAME_JOIN_AUDIENCE, or pass --no-playfab-validation.\n",
+                "or pass --no-playfab-validation.\n",
             )
     factory = (
         "create_unvalidated_app" if args.no_playfab_validation else "create_default_app"

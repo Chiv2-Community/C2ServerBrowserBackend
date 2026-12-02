@@ -21,11 +21,11 @@ docker run \
   -e ADMIN_KEY='YOUR_SECRET_KEY_FOR_MANAGING_BANS' \
   -e CONFIG_DIR='/config' \
   -e STEAM_SESSION_FILE='/config/verifier-session.json' \
-  -e GAME_JOIN_AUDIENCE='https://browser.example' \
   -e UVICORN_WORKERS=1 \
   -v $HOST_CONFIG_DIR:/config \
   -it \
-  ghcr.io/chiv2-community/c2serverbrowserbackend:latest
+  ghcr.io/chiv2-community/c2serverbrowserbackend:latest \
+  --game-join-audience https://browser.example
 ```
 
 The server can be configured using environment variables:
@@ -51,7 +51,11 @@ The server can be configured using environment variables:
 - `EXPOSE_REGISTERED_IPS`: Set to `1` to include observed and advertised IP
   fields in `/api/v1/servers` for diagnostics; omitted by default.
 
-`--no-playfab-validation` disables PlayFab-backed game admission. Other container
+`--game-join-audience URL` sets the canonical public backend URL and is required
+unless `--no-playfab-validation` disables game admission. For example:
+`./run-in-docker.sh -k secret -- --game-join-audience https://browser.example`
+(PowerShell: `.\run-in-docker.ps1 -AdminKey secret -GameJoinAudience https://browser.example`).
+Other container
 arguments are passed to Uvicorn. Gunicorn and its
 `GUNICORN_*` settings are no longer used; migrate deployment settings above.
 There is no equivalent of Gunicorn's worker request timeout or thread setting.

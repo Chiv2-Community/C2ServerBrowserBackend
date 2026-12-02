@@ -38,7 +38,7 @@ UUIDs across host restarts.
 
 - `GAME_JOIN_VERIFIER_SESSION_TICKET`: the independent verifier's own PlayFab
   session. Never provision it from a joining player's credential.
-- `GAME_JOIN_AUDIENCE`: the exact configured browser-backend URL.
+- `--game-join-audience URL`: the exact configured browser-backend URL.
 
 For automatic acquisition and renewal instead of a static session ticket, see
 [verifier sessions](verifier-sessions.md). The Steam-backed mode needs a dedicated
@@ -76,7 +76,7 @@ Opaque issuance/redemption endpoints have been deleted. Hosts do not call
 the backend to redeem signed admissions.
 # Isolated tests without PlayFab
 
-Start the backend with `--no-playfab-verify` and `GAME_JOIN_AUDIENCE` set to its
+Start the backend with `--no-playfab-verify --game-join-audience URL` using its
 issuer URL. It signs admissions for **self-claimed** account IDs. Use an isolated
 issuer and hosts; never configure public hosts to trust this issuer. Challenge
 binding, signing, expiry, and host replay checks still apply. No verifier session
