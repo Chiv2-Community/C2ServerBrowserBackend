@@ -42,7 +42,9 @@ class _Begin(betterproto.Message):
     website: str = betterproto.string_field(4)
 
 
-def _auth_call(method: str, request: betterproto.Message) -> dict:
+def _auth_call(
+    method: str, request: betterproto.Message, *, timeout: float = 12
+) -> dict:
     encoded = base64.b64encode(betterproto.Message.__bytes__(request)).decode("ascii")
     request_http = urllib.request.Request(
         f"https://api.steampowered.com/IAuthenticationService/{method}/v1/",
@@ -50,7 +52,7 @@ def _auth_call(method: str, request: betterproto.Message) -> dict:
         headers={"User-Agent": "server-browser-verifier/1"},
     )
     with urllib.request.build_opener(_NoRedirect()).open(
-        request_http, timeout=12
+        request_http, timeout=timeout
     ) as response:
         raw = response.read(65537)
         if len(raw) > 65536 or response.headers.get("x-eresult", "1") != "1":
@@ -84,6 +86,7 @@ def _display_qr(url: str) -> None:
 
 
 def _qr_tokens(timeout: float) -> dict:
+    deadline = time.monotonic() + timeout
     name = "Chivalry 2 server-browser verifier"
     response = _auth_call(
         "BeginAuthSessionViaQR",
@@ -93,19 +96,27 @@ def _qr_tokens(timeout: float) -> dict:
             details=_Device(name=name, platform=1, os_type=-203),
             website="Client",
         ),
+        timeout=min(12, timeout),
     )
+    if time.monotonic() >= deadline:
+        raise SessionUnavailable()
     client_id = int(response["client_id"])
     request_id = base64.b64decode(response["request_id"], validate=True)
     interval = max(1.0, min(10.0, float(response.get("interval", 3))))
     _display_qr(response["challenge_url"])
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise SessionUnavailable()
         result = _auth_call(
             "PollAuthSessionStatus",
             auth.PollAuthSessionStatusRequest(
                 client_id=client_id, request_id=request_id
             ),
+            timeout=min(12, remaining),
         )
+        if time.monotonic() >= deadline:
+            raise SessionUnavailable()
         if result.get("refresh_token") and result.get("access_token"):
             return result
         if result.get("new_client_id"):
@@ -113,7 +124,6 @@ def _qr_tokens(timeout: float) -> dict:
         if result.get("new_challenge_url"):
             _display_qr(result["new_challenge_url"])
         time.sleep(min(interval, max(0, deadline - time.monotonic())))
-    raise SessionUnavailable()
 
 
 def bootstrap(timeout: float) -> None:

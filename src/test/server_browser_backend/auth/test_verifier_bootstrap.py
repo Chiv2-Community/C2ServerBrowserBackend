@@ -8,7 +8,10 @@ import betterproto
 import pytest
 
 from server_browser_backend.auth import verifier_bootstrap as bootstrap
-from server_browser_backend.auth.verifier_credentials import read_credentials
+from server_browser_backend.auth.verifier_credentials import (
+    read_credentials,
+    write_credentials,
+)
 from server_browser_backend.auth.verifier_session import SessionUnavailable
 
 
@@ -55,7 +58,7 @@ def test_qr_polling_handles_rotated_challenges(monkeypatch):
     requests = []
     displayed = []
 
-    def call(method, request):
+    def call(method, request, *, timeout):
         requests.append((method, request))
         return next(responses)
 
@@ -74,7 +77,7 @@ def test_qr_approval_deadline(monkeypatch):
     monkeypatch.setattr(
         bootstrap,
         "_auth_call",
-        lambda *args: {
+        lambda *args, **kwargs: {
             "client_id": "12",
             "request_id": "cGVuZGluZw==",
             "challenge_url": "https://s.team/q/pending",
@@ -85,6 +88,86 @@ def test_qr_approval_deadline(monkeypatch):
     monkeypatch.setattr(bootstrap.time, "monotonic", lambda: next(clock))
     with pytest.raises(SessionUnavailable):
         bootstrap._qr_tokens(1)
+
+
+@pytest.mark.parametrize(
+    "phase", ["begin", "display", "poll", "poll-overrun", "cancel", "approved"]
+)
+@pytest.mark.parametrize("cached", [False, True])
+def test_approval_budget_at_http_boundary(tmp_path, monkeypatch, phase, cached):
+    path = tmp_path / "session.json"
+    monkeypatch.setenv("STEAM_SESSION_FILE", str(path))
+    monkeypatch.delenv("GAME_JOIN_VERIFIER_PLAYFAB_ID", raising=False)
+    if cached:
+        write_credentials(
+            path,
+            {
+                "version": 1,
+                "steam_refresh_token": "private-existing-refresh",
+                "steam_access_token": "private-existing-access",
+                "playfab_id": "ABC",
+                "playfab_session_ticket": "private-existing-session",
+                "updated_at": 1,
+            },
+        )
+    original_files = {item.name: item.read_bytes() for item in tmp_path.iterdir()}
+    clock = [0.0]
+    monkeypatch.setattr(bootstrap.time, "monotonic", lambda: clock[0])
+    timeouts = []
+
+    def open_response(request, *, timeout):
+        timeouts.append(timeout)
+        if "BeginAuthSessionViaQR" in request.full_url:
+            clock[0] = 1 if phase == "begin" else 0.25
+            payload = {
+                "client_id": "12",
+                "request_id": "cGVuZGluZw==",
+                "challenge_url": "https://s.team/q/pending",
+            }
+        else:
+            if phase == "cancel":
+                raise KeyboardInterrupt()
+            clock[0] = {"poll": 1, "poll-overrun": 12}.get(phase, 0.75)
+            payload = {
+                "refresh_token": "private-refresh",
+                "access_token": "private-access",
+            }
+        response = MagicMock()
+        response.headers = {"x-eresult": "1"}
+        response.read.return_value = json.dumps({"response": payload}).encode()
+        response.__enter__.return_value = response
+        return response
+
+    opener = MagicMock()
+    opener.open.side_effect = open_response
+    monkeypatch.setattr(bootstrap.urllib.request, "build_opener", lambda *args: opener)
+
+    def display(url):
+        if phase == "display":
+            clock[0] = 1
+
+    monkeypatch.setattr(bootstrap, "_display_qr", display)
+    login = AsyncMock(
+        return_value={
+            "PlayFabId": "ABC",
+            "SessionTicket": "private-session",
+            "SteamRefreshToken": "private-rotated",
+        }
+    )
+    monkeypatch.setattr(bootstrap, "_login", login)
+    if phase == "approved":
+        bootstrap.bootstrap(1)
+        login.assert_awaited_once_with("private-refresh")
+        assert read_credentials(path)["steam_access_token"] == "private-access"
+    else:
+        error = KeyboardInterrupt if phase == "cancel" else SessionUnavailable
+        with pytest.raises(error):
+            bootstrap.bootstrap(1)
+        login.assert_not_called()
+        assert {
+            item.name: item.read_bytes() for item in tmp_path.iterdir()
+        } == original_files
+    assert timeouts == ([1] if phase in {"begin", "display"} else [1, 0.75])
 
 
 def test_qr_is_rendered_in_terminal(capsys):
