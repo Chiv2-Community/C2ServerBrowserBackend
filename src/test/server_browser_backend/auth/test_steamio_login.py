@@ -73,6 +73,8 @@ def test_legacy_ticket_exchange_is_inside_activation_and_cleanup(
     ticket._ticket = steam.utils.StructIO(b"ticket")
 
     class Client:
+        refresh_token = "private-refresh"
+
         async def __aenter__(self):
             return self
 
@@ -127,9 +129,14 @@ def test_playfab_ticket_rejects_unexpected_serialization(serialized):
         steamio_login._playfab_ticket(serialized)
 
 
-def test_backend_wires_headless_provider_lazily(tmp_path, monkeypatch):
+def test_backend_acquires_headless_session_at_startup(tmp_path, monkeypatch):
     import os
     from server_browser_backend.main import create_default_app
+
+    monkeypatch.setattr(
+        "server_browser_backend.main.SteamioSessionLogin",
+        lambda path, playfab_id: lambda: "managed-session",
+    )
 
     for key in tuple(os.environ):
         if key.startswith("GAME_JOIN_"):
@@ -142,7 +149,7 @@ def test_backend_wires_headless_provider_lazily(tmp_path, monkeypatch):
     monkeypatch.setenv("GAME_JOIN_AUDIENCE", "https://browser.example")
     session = create_default_app().browser_api.game_join.verifier._session_ticket
     assert isinstance(session, ManagedVerifierSession)
-    assert session._ticket is None
+    assert session._ticket == "managed-session"
     monkeypatch.setenv("GAME_JOIN_VERIFIER_STEAM_LIBRARY", str(path))
     with pytest.raises(ValueError):
         create_default_app()

@@ -34,16 +34,22 @@ class ManagedVerifierSession:
         refresh_seconds: float = 3600,
         retry_seconds: float = 30,
         clock: Callable[[], float] = time.monotonic,
+        initial_ticket: str | None = None,
+        initial_age: float = 0,
     ):
         if not 60 <= refresh_seconds <= 21600 or not 1 <= retry_seconds <= 300:
             raise ValueError("Invalid verifier session refresh policy")
+        if initial_ticket is not None and not valid_session(initial_ticket):
+            raise ValueError("Invalid initial verifier session")
         self._acquire = acquire
         self._refresh_seconds = refresh_seconds
         self._retry_seconds = retry_seconds
         self._clock = clock
         self._lock = threading.Lock()
-        self._ticket: str | None = None
-        self._refresh_at = 0.0
+        self._ticket = initial_ticket
+        self._refresh_at = (
+            clock() + max(0, refresh_seconds - initial_age) if initial_ticket else 0.0
+        )
         self._retry_at = 0.0
 
     def ticket(self) -> str:

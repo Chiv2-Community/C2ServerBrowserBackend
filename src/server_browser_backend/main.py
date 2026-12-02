@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import time
 from os import environ
 from pathlib import Path
 
@@ -11,7 +12,15 @@ from server_browser_backend.auth.game_join import GameJoinService
 from server_browser_backend.auth.signing import SigningKeys
 from server_browser_backend.auth.steam_login import SteamSessionLogin
 from server_browser_backend.auth.steamio_login import SteamioSessionLogin
-from server_browser_backend.auth.verifier_session import ManagedVerifierSession
+from server_browser_backend.auth.verifier_credentials import (
+    read_credentials,
+    session_file,
+)
+from server_browser_backend.auth.verifier_session import (
+    ManagedVerifierSession,
+    SessionUnavailable,
+    valid_session,
+)
 from server_browser_backend.env import show_registered_ips
 from server_browser_backend.ip_list import IpList
 from server_browser_backend.logging_config import configure_logging
@@ -28,7 +37,56 @@ configure_logging(
 )
 
 
-def create_default_app() -> Application:
+def _configured_verifier_session() -> str | ManagedVerifierSession:
+    static = environ.get("GAME_JOIN_VERIFIER_SESSION_TICKET")
+    library = environ.get("GAME_JOIN_VERIFIER_STEAM_LIBRARY")
+    token_file = environ.get("GAME_JOIN_VERIFIER_STEAM_REFRESH_TOKEN_FILE")
+    verifier_id = environ.get("GAME_JOIN_VERIFIER_PLAYFAB_ID")
+    refresh_seconds = float(environ.get("GAME_JOIN_VERIFIER_REFRESH_SECONDS", "3600"))
+    if environ.get("STEAM_SESSION_FILE") and (static or library or token_file):
+        raise ValueError(
+            "Configure either STEAM_SESSION_FILE or another verifier provider"
+        )
+    if library and token_file:
+        raise ValueError("Configure either native Steam or headless steamio login")
+    if library or token_file:
+        if not verifier_id or static:
+            raise ValueError(
+                "Managed login requires a PlayFab ID and no static session"
+            )
+        return ManagedVerifierSession(
+            (
+                SteamioSessionLogin(Path(token_file), verifier_id)
+                if token_file
+                else SteamSessionLogin(Path(library or ""), verifier_id)
+            ),
+            refresh_seconds=refresh_seconds,
+        )
+    if static:
+        if verifier_id or not valid_session(static):
+            raise ValueError(
+                "A static verifier session must be valid and not use a managed account ID"
+            )
+        return static
+    try:
+        path = session_file()
+        saved = read_credentials(path)
+        if verifier_id and saved["playfab_id"] != verifier_id.upper():
+            raise SessionUnavailable()
+        return ManagedVerifierSession(
+            SteamioSessionLogin(path, saved["playfab_id"], stored_session=True),
+            refresh_seconds=refresh_seconds,
+            initial_ticket=saved["playfab_session_ticket"],
+            initial_age=max(0, time.time() - saved["updated_at"]),
+        )
+    except SessionUnavailable:
+        raise ValueError(
+            "No verifier session available. Run server-browser-login with STEAM_SESSION_FILE "
+            "or pass --no-playfab-validation."
+        ) from None
+
+
+def create_default_app(*, no_playfab_validation: bool = False) -> Application:
     """Composition root: read configuration and construct one shared service graph."""
     admin_key = environ.get("ADMIN_KEY", secrets.token_urlsafe(128))
     if "ADMIN_KEY" not in environ:
@@ -44,34 +102,8 @@ def create_default_app() -> Application:
     ban_list = IpList(admin_key, str(config_dir / "ban_list.txt"))
     verified_list = IpList(admin_key, str(config_dir / "verified_list.txt"))
     policy = RequestPolicy(ban_list, verified_list)
-    verifier_session: str | ManagedVerifierSession | None = environ.get(
-        "GAME_JOIN_VERIFIER_SESSION_TICKET"
-    )
-    steam_library = environ.get("GAME_JOIN_VERIFIER_STEAM_LIBRARY")
-    steam_token_file = environ.get("GAME_JOIN_VERIFIER_STEAM_REFRESH_TOKEN_FILE")
-    verifier_id = environ.get("GAME_JOIN_VERIFIER_PLAYFAB_ID")
-    if steam_library and steam_token_file:
-        raise ValueError("Configure either native Steam or headless steamio login")
-    if bool(steam_library or steam_token_file) != bool(verifier_id):
-        raise ValueError(
-            "Managed verifier login requires a Steam credential source and PlayFab ID"
-        )
-    if steam_library or steam_token_file:
-        if verifier_session:
-            raise ValueError(
-                "Configure either managed verifier login or a static session"
-            )
-        verifier_session = ManagedVerifierSession(
-            (
-                SteamioSessionLogin(Path(steam_token_file), verifier_id or "")
-                if steam_token_file
-                else SteamSessionLogin(Path(steam_library or ""), verifier_id or "")
-            ),
-            refresh_seconds=float(
-                environ.get("GAME_JOIN_VERIFIER_REFRESH_SECONDS", "3600")
-            ),
-        )
-    audience = environ.get("GAME_JOIN_AUDIENCE")
+    verifier_session = None if no_playfab_validation else _configured_verifier_session()
+    audience = None if no_playfab_validation else environ.get("GAME_JOIN_AUDIENCE")
     # Admission keys belong to this service process, just like registrations.
     # Never reload an old private key after a restart.
     game_signing = SigningKeys()
@@ -79,6 +111,8 @@ def create_default_app() -> Application:
         raise ValueError(
             "Game join validation requires both an independent verifier session and GAME_JOIN_AUDIENCE"
         )
+    if isinstance(verifier_session, ManagedVerifierSession):
+        verifier_session.ticket()
     game_join = (
         GameJoinService(
             server_list,
@@ -124,4 +158,5 @@ def create_default_app() -> Application:
     return application
 
 
-app = create_default_app()
+def create_unvalidated_app() -> Application:
+    return create_default_app(no_playfab_validation=True)

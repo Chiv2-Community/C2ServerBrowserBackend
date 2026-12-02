@@ -3,7 +3,9 @@
     [string]$Version = "latest",
 
     [Parameter(Mandatory=$false)]
-    [string]$AdminKey = $env:ADMIN_KEY
+    [string]$AdminKey = $env:ADMIN_KEY,
+
+    [switch]$NoPlayfabValidation
 )
 
 # Fail if AdminKey is not provided
@@ -28,10 +30,16 @@ if (-not (Test-Path $HOST_CONFIG_DIR)) {
     New-Item -ItemType Directory -Force -Path $HOST_CONFIG_DIR | Out-Null
 }
 
+$ServerArguments = @()
+if ($NoPlayfabValidation) {
+    $ServerArguments += "--no-playfab-validation"
+}
+
 docker run `
   -p 8080:8080 `
   -e ADMIN_KEY="$AdminKey" `
   -e CONFIG_DIR='/config' `
+  -e GAME_JOIN_AUDIENCE="$env:GAME_JOIN_AUDIENCE" `
   -v "${HOST_CONFIG_DIR}:/config" `
   -it `
-  "ghcr.io/chiv2-community/c2serverbrowserbackend:$Version"
+  "ghcr.io/chiv2-community/c2serverbrowserbackend:$Version" @ServerArguments

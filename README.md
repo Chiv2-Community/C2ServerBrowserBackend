@@ -11,12 +11,17 @@ their generation and release artifacts; consumers pin SDK versions or commits.
 ### Docker
 The preferred method for running this server is via docker.
 
+First [approve a verifier session with a terminal QR code](docs/verifier-sessions.md).
+The server fails startup without a session unless `--no-playfab-validation` is passed.
+
 ```
 HOST_CONFIG_DIR=$(pwd)/config
 docker run \
   -p 8080:8080 \
   -e ADMIN_KEY='YOUR_SECRET_KEY_FOR_MANAGING_BANS' \
   -e CONFIG_DIR='/config' \
+  -e STEAM_SESSION_FILE='/config/verifier-session.json' \
+  -e GAME_JOIN_AUDIENCE='https://browser.example' \
   -e UVICORN_WORKERS=1 \
   -v $HOST_CONFIG_DIR:/config \
   -it \
@@ -34,6 +39,8 @@ The server can be configured using environment variables:
 - `MAX_REGISTERED_SERVERS_PER_IP`: Per-source-IP registration cap; defaults to 16.
   Both caps must be positive integers. Hosts sharing a public IP share its cap.
 - `CONFIG_DIR`: The directory where configuration files are stored (e.g. `allow_list.txt`, `ban_list.txt`).
+- `STEAM_SESSION_FILE`: Private, writable credential file shared by QR login and
+  the server. Defaults to `$CONFIG_DIR/verifier-session.json`.
 - `UVICORN_HOST`: Listener address (default: `0.0.0.0`).
 - `UVICORN_PORT`: Listener port (default: `8080`).
 - `UVICORN_WORKERS`: Worker processes (default: `1`). Keep one worker while
@@ -44,13 +51,15 @@ The server can be configured using environment variables:
 - `EXPOSE_REGISTERED_IPS`: Set to `1` to include observed and advertised IP
   fields in `/api/v1/servers` for diagnostics; omitted by default.
 
-Container arguments are passed directly to Uvicorn. Gunicorn and its
+`--no-playfab-validation` disables PlayFab-backed game admission. Other container
+arguments are passed to Uvicorn. Gunicorn and its
 `GUNICORN_*` settings are no longer used; migrate deployment settings above.
 There is no equivalent of Gunicorn's worker request timeout or thread setting.
 
 ### Validated player identity (development)
 
-Signed PlayFab account-control admission is opt-in, not merge/deployment approval.
+Signed PlayFab account-control admission is enabled by default. This is not
+merge/deployment approval.
 See the [authentication sequence](docs/unchained-authentication.md) for the shared
 Steam/Epic flow and authoritative PlayFab identity boundary.
 See [offline admission](docs/offline-game-admission.md) for signing/verifier

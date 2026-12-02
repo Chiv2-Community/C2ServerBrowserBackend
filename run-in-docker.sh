@@ -6,7 +6,7 @@ ADMIN_KEY="${ADMIN_KEY}"
 
 # Function to display usage
 usage() {
-    echo "Usage: $0 [-v VERSION] [-k ADMIN_KEY]"
+    echo "Usage: $0 [-v VERSION] [-k ADMIN_KEY] [-- SERVER_ARGUMENTS]"
     echo "  -v VERSION    Docker image version (default: latest)"
     echo "  -k ADMIN_KEY  Admin key for the server"
     exit 1
@@ -20,6 +20,7 @@ while getopts "v:k:" opt; do
         *) usage ;;
     esac
 done
+shift "$((OPTIND - 1))"
 
 # Fail if ADMIN_KEY is not provided
 if [ -z "$ADMIN_KEY" ]; then
@@ -45,6 +46,8 @@ docker run \
   -p 8080:8080 \
   -e ADMIN_KEY="$ADMIN_KEY" \
   -e CONFIG_DIR='/config' \
+  -e GAME_JOIN_AUDIENCE="${GAME_JOIN_AUDIENCE:-}" \
   -v "${HOST_CONFIG_DIR}:/config" \
   -it \
-  "ghcr.io/chiv2-community/c2serverbrowserbackend:$VERSION"
+  "ghcr.io/chiv2-community/c2serverbrowserbackend:$VERSION" \
+  "$@"

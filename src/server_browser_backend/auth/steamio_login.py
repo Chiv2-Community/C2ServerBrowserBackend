@@ -10,6 +10,7 @@ import os
 import re
 import stat
 import sys
+import time
 from pathlib import Path
 
 from server_browser_backend.auth.steam_login import (
@@ -17,22 +18,30 @@ from server_browser_backend.auth.steam_login import (
     _session_from_child,
 )
 from server_browser_backend.auth.verifier_session import SessionUnavailable
+from server_browser_backend.auth.verifier_credentials import (
+    read_credentials,
+    write_credentials,
+)
 
 
 class SteamioSessionLogin:
-    def __init__(self, token_file: Path, playfab_id: str):
+    def __init__(
+        self, token_file: Path, playfab_id: str, *, stored_session: bool = False
+    ):
         if not token_file.is_absolute() or not token_file.is_file():
             raise ValueError("Verifier token file must be an existing absolute path")
         if re.fullmatch(r"[0-9A-Fa-f]{1,64}", playfab_id) is None:
             raise ValueError("Invalid verifier PlayFab ID")
         self._token_file = token_file
         self._playfab_id = playfab_id.upper()
+        self._stored_session = stored_session
 
     def __call__(self) -> str:
         return _session_from_child(
             "server_browser_backend.auth.steamio_login",
             self._token_file,
             self._playfab_id,
+            extra_args=("--stored-session",) if self._stored_session else (),
         )
 
 
@@ -70,11 +79,13 @@ async def _login(token: str) -> dict:
                 async with client.get_app(
                     1824220
                 ).create_authentication_ticket() as ticket:
-                    return await asyncio.to_thread(
+                    session = await asyncio.to_thread(
                         _exchange_ticket,
                         _playfab_ticket(bytes(ticket)),
                         service_specific=False,
                     )
+                    session["SteamRefreshToken"] = client.refresh_token or token
+                    return session
         finally:
             try:
                 await client.close()
@@ -90,14 +101,35 @@ def _playfab_ticket(serialized: bytes) -> str:
     return serialized[4:].hex()
 
 
+async def _stored_login(path: Path) -> dict:
+    saved = read_credentials(path)
+    value = await _login(saved["steam_refresh_token"])
+    if value["PlayFabId"] != saved["playfab_id"]:
+        raise SessionUnavailable()
+    write_credentials(
+        path,
+        {
+            **saved,
+            "steam_refresh_token": value["SteamRefreshToken"],
+            "playfab_session_ticket": value["SessionTicket"],
+            "updated_at": time.time(),
+        },
+    )
+    return value
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Check headless verifier login.")
     parser.add_argument("token_file", type=Path)
     parser.add_argument("--session-pipe", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--stored-session", action="store_true", help=argparse.SUPPRESS)
     arguments = parser.parse_args()
     logging.disable(logging.CRITICAL)
     try:
-        value = asyncio.run(_login(_read_token(arguments.token_file)))
+        if arguments.stored_session:
+            value = asyncio.run(_stored_login(arguments.token_file))
+        else:
+            value = asyncio.run(_login(_read_token(arguments.token_file)))
     except Exception:
         sys.exit("Verifier Steam login unavailable")
     if not arguments.session_pipe:

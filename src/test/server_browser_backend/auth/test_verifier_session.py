@@ -287,16 +287,21 @@ def backend_configuration(monkeypatch, tmp_path):
     return library
 
 
-def test_backend_wires_lazy_managed_session(backend_configuration, monkeypatch):
+def test_backend_acquires_native_session_at_startup(backend_configuration, monkeypatch):
     monkeypatch.setenv("GAME_JOIN_VERIFIER_STEAM_LIBRARY", str(backend_configuration))
     monkeypatch.setenv("GAME_JOIN_VERIFIER_PLAYFAB_ID", "ABC")
     monkeypatch.setenv("GAME_JOIN_AUDIENCE", "https://browser.example")
     from server_browser_backend.main import create_default_app
 
+    monkeypatch.setattr(
+        "server_browser_backend.main.SteamSessionLogin",
+        lambda path, playfab_id: lambda: "managed-session",
+    )
+
     app = create_default_app()
     session = app.browser_api.game_join.verifier._session_ticket
     assert isinstance(session, ManagedVerifierSession)
-    assert session._ticket is None  # No native library or network call during startup.
+    assert session._ticket == "managed-session"
 
 
 @pytest.mark.parametrize(

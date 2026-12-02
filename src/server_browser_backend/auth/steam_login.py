@@ -41,7 +41,9 @@ class SteamSessionLogin:
         )
 
 
-def _session_from_child(module: str, source: Path, playfab_id: str) -> str:
+def _session_from_child(
+    module: str, source: Path, playfab_id: str, *, extra_args: tuple[str, ...] = ()
+) -> str:
     try:
         result = subprocess.run(
             [
@@ -49,6 +51,7 @@ def _session_from_child(module: str, source: Path, playfab_id: str) -> str:
                 "-m",
                 module,
                 "--session-pipe",
+                *extra_args,
                 str(source),
             ],
             stdin=subprocess.DEVNULL,
