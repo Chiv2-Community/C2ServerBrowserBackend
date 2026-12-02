@@ -1,6 +1,6 @@
 //! Account-control proofs. Player sessions go only to the fixed `PlayFab` host.
 use crate::{
-    models::{GameAdmissionRequest, GameJoinChallengeRequest, GameJoinChallengeResponse},
+    models::{GameAdmissionRequest, GameJoinChallengeRequest},
     HttpTransport,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -100,6 +100,25 @@ struct PlayFab<'a> {
 }
 
 impl PlayFab<'_> {
+    async fn check_account(&self, claimed: &str) -> Option<()> {
+        let account = self.call("GetAccountInfo", json!({})).await?;
+        let id = account.pointer("/data/AccountInfo/PlayFabId")?.as_str()?;
+        if !id.eq_ignore_ascii_case(claimed) {
+            return None;
+        }
+        let existing = self.data().await?;
+        if let Some(record) = existing.get(PROOF_KEY) {
+            let value = record.get("Value")?.as_str()?;
+            if !value
+                .strip_prefix("uc-proof-v1:")
+                .is_some_and(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+            {
+                return None;
+            }
+        }
+        Some(())
+    }
+
     async fn call(&self, operation: &str, body: Value) -> Option<Value> {
         let mut response = self
             .client
@@ -217,7 +236,20 @@ where
     let id = claimed.to_ascii_uppercase();
     let secret = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
     let commitment = format!("{:x}", Sha256::digest(secret.as_bytes()));
-    let (challenge, offline) = begin(&client, backend, target, &id, &commitment).await?;
+    let transport = HttpTransport::new(backend, None).ok()?;
+    let response = api_v1_api::begin_game_join_challenge(
+        transport.configuration(),
+        GameJoinChallengeRequest::new(
+            id.clone(),
+            commitment.clone(),
+            backend.to_owned(),
+            target.ip().to_string(),
+            i32::from(target.port()),
+        ),
+    )
+    .await
+    .ok()?;
+    let challenge = response.body;
     let proof = proof_value(
         backend,
         &challenge.server_id,
@@ -225,7 +257,6 @@ where
         &challenge.challenge_id,
         &commitment,
     )?;
-    let transport = HttpTransport::new(backend, None).ok()?;
     let issue = async {
         tokio::time::timeout(
             Duration::from_secs(7),
@@ -242,7 +273,7 @@ where
         })
         .map(|ticket| ticket.ticket)
     };
-    if offline {
+    if response.play_fab_validation == api_v1_api::PlayFabValidation::Disabled {
         return Some(AdmissionAttempt {
             ticket: issue.await,
             cleanup_verified: true,
@@ -254,21 +285,7 @@ where
         session: &credential,
         endpoint,
     };
-    let account = playfab.call("GetAccountInfo", json!({})).await?;
-    let id = account.pointer("/data/AccountInfo/PlayFabId")?.as_str()?;
-    if !id.eq_ignore_ascii_case(claimed) {
-        return None;
-    }
-    let existing = playfab.data().await?;
-    if let Some(record) = existing.get(PROOF_KEY) {
-        let value = record.get("Value")?.as_str()?;
-        if !value
-            .strip_prefix("uc-proof-v1:")
-            .is_some_and(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
-        {
-            return None;
-        }
-    }
+    playfab.check_account(claimed).await?;
     let published = playfab
         .call(
             "UpdateUserData",
@@ -296,44 +313,6 @@ where
         ticket,
         cleanup_verified,
     })
-}
-
-fn proof_disabled(headers: &reqwest::header::HeaderMap) -> bool {
-    let mut values = headers.get_all("x-playfab-validation").iter();
-    values.next().is_some_and(|v| v.as_bytes() == b"disabled") && values.next().is_none()
-}
-
-async fn begin(
-    client: &reqwest::Client,
-    backend: &str,
-    target: SocketAddr,
-    id: &str,
-    commitment: &str,
-) -> Option<(GameJoinChallengeResponse, bool)> {
-    let mut response = client
-        .post(format!("{backend}/api/v1/auth/challenge"))
-        .json(&GameJoinChallengeRequest::new(
-            id.to_owned(),
-            commitment.to_owned(),
-            backend.to_owned(),
-            target.ip().to_string(),
-            i32::from(target.port()),
-        ))
-        .send()
-        .await
-        .ok()?;
-    if !response.status().is_success() {
-        return None;
-    }
-    let offline = proof_disabled(response.headers());
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.ok()? {
-        if chunk.len() > 65536 - body.len() {
-            return None;
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Some((serde_json::from_slice(&body).ok()?, offline))
 }
 
 #[cfg(test)]

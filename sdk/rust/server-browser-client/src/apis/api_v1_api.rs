@@ -165,6 +165,17 @@ pub async fn add_to_verified_list(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayFabValidation {
+    Enabled,
+    Disabled,
+}
+
+#[derive(Debug)]
+pub struct BeginGameJoinChallengeResponse {
+    pub body: models::GameJoinChallengeResponse,
+    pub play_fab_validation: PlayFabValidation,
+}
 /// Typed HTTP errors from [`begin_game_join_challenge`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -182,7 +193,7 @@ pub enum BeginGameJoinChallengeError {
 pub async fn begin_game_join_challenge(
     configuration: &configuration::Configuration,
     game_join_challenge_request: models::GameJoinChallengeRequest,
-) -> Result<models::GameJoinChallengeResponse, Error<BeginGameJoinChallengeError>> {
+) -> Result<BeginGameJoinChallengeResponse, Error<BeginGameJoinChallengeError>> {
     let p_body_game_join_challenge_request = game_join_challenge_request;
     let uri_str = format!("{}/api/v1/auth/challenge", configuration.base_path);
     let mut req_builder = configuration
@@ -195,17 +206,38 @@ pub async fn begin_game_join_challenge(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let play_fab_validation = {
+        let mut values = resp.headers().get_all("X-PlayFab-Validation").iter();
+        match (
+            values.next().and_then(|value| value.to_str().ok()),
+            values.next(),
+        ) {
+            (Some("disabled"), None) => PlayFabValidation::Disabled,
+            _ => PlayFabValidation::Enabled,
+        }
+    };
     let content_type = resp
         .headers()
         .get("content-type")
         .and_then(|value| value.to_str().ok())
         .unwrap_or("application/octet-stream");
     let content_type = ContentType::from(content_type);
-    let content = resp.text().await?;
+    let mut resp = resp;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if chunk.len() > 65536 - bytes.len() {
+            return Err(Error::Serde(serde_json::Error::custom(
+                "Response too large",
+            )));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let content = String::from_utf8(bytes)
+        .map_err(|_| Error::Serde(serde_json::Error::custom("Invalid UTF-8 response")))?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| BeginGameJoinChallengeResponse { body, play_fab_validation }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::GameJoinChallengeResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::GameJoinChallengeResponse`")))),
         }

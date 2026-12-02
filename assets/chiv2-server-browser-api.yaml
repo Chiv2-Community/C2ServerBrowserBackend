@@ -15,6 +15,9 @@ paths:
       responses:
         default: &ApiError
           description: API error; JSON request bodies exceeding x-max-json-body-bytes return 413. Uploads exceeding x-json-body-timeout-seconds return 408. Nesting beyond x-max-json-depth or invalid Unicode returns 400. Debug deployments may include an additional stack trace.
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -22,6 +25,8 @@ paths:
         '200':
           description: Successful operation
           headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
             Cache-Control:
               description: Key publication must not be retained by intermediary caches.
               schema:
@@ -53,6 +58,8 @@ paths:
         '200':
           description: Signed admission containing verified identities only
           headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
             Cache-Control:
               schema:
                 type: string
@@ -64,6 +71,7 @@ paths:
   /api/v1/auth/challenge:
     post:
       operationId: begin_game_join_challenge
+      x-rust-response-header: X-PlayFab-Validation
       tags: [ApiV1]
       summary: Begin a `PlayFab` public-data account-control challenge
       description: |
@@ -81,6 +89,8 @@ paths:
         '200':
           description: Pending challenge; not an authenticated identity or join grant
           headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
             Cache-Control:
               schema:
                 type: string
@@ -98,6 +108,9 @@ paths:
         default: *ApiError
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             text/yaml:
               schema:
@@ -111,6 +124,9 @@ paths:
         default: *ApiError
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -130,18 +146,27 @@ paths:
         default: *ApiError
         '400':
           description: Invalid registration
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '429':
           description: Global or source-IP registration capacity exhausted. Retry after registrations expire or are deleted.
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '201':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -174,6 +199,9 @@ paths:
       responses:
         '401':
           description: Registration invalidated after the requester IP changed.
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -181,24 +209,36 @@ paths:
         default: *ApiError
         '400':
           description: Something in your request is malformed
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '403':
           description: You did something you're not allowed to do with the parameters provided.
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '404':
           description: Server not registered
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -224,24 +264,36 @@ paths:
         default: *ApiError
         '400':
           description: Something in your request is malformed
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '404':
           description: Server not registered
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '403':
           description: Invalid key provided
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -267,6 +319,9 @@ paths:
       responses:
         '401':
           description: Registration invalidated after the requester IP changed.
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -274,24 +329,36 @@ paths:
         default: *ApiError
         '400':
           description: Something in your request is malformed
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '403':
           description: You did something you're not allowed to do with the parameters provided.
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '404':
           description: Server not registered
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -313,6 +380,9 @@ paths:
         default: *ApiError
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -333,12 +403,18 @@ paths:
         default: *ApiError
         '403':
           description: Invalid admin key
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -364,18 +440,27 @@ paths:
         default: *ApiError
         '400':
           description: Invalid IP address
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '403':
           description: Invalid admin key
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -400,6 +485,9 @@ paths:
       responses:
         '400':
           description: Invalid request
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -407,12 +495,18 @@ paths:
         default: *ApiError
         '403':
           description: Invalid admin key
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -433,12 +527,18 @@ paths:
         default: *ApiError
         '403':
           description: Invalid admin key
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -465,18 +565,27 @@ paths:
         default: *ApiError
         '400':
           description: Invalid IP address
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '403':
           description: Invalid admin key
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -502,6 +611,9 @@ paths:
       responses:
         '400':
           description: Invalid request
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -509,12 +621,18 @@ paths:
         default: *ApiError
         '403':
           description: Invalid admin key
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -528,6 +646,9 @@ paths:
         default: *ApiError
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -547,6 +668,9 @@ paths:
         default: *ApiError
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
@@ -566,23 +690,39 @@ paths:
         default: *ApiError
         '400':
           description: Missing or invalid JSON body
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '404':
           description: Lobby does not exist
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlayfabErrorResponse'
         '200':
           description: Successful operation
+          headers:
+            X-PlayFab-Validation:
+              $ref: '#/components/headers/PlayFabValidation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlayfabMatchmakeResponse'
 components:
+  headers:
+    PlayFabValidation:
+      description: Account-control policy. Missing, unknown, or repeated values require verification.
+      schema:
+        type: string
+        enum: [enabled, disabled]
+        default: enabled
   schemas:
     GameAdmissionClaims:
       type: object

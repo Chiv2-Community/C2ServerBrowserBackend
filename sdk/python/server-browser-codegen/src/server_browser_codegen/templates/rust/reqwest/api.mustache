@@ -9,6 +9,20 @@ use super::{Error, configuration, ContentType};
 
 {{#operations}}
 {{#operation}}
+{{#vendorExtensions.x-rust-header}}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum {{type}} {
+    {{#variants}}
+    {{variant}},
+    {{/variants}}
+}
+
+#[derive(Debug)]
+pub struct {{operationIdCamelCase}}Response {
+    pub body: {{{returnType}}},
+    pub {{field}}: {{type}},
+}
+{{/vendorExtensions.x-rust-header}}
 /// Typed HTTP errors from [`{{operationId}}`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -43,7 +57,7 @@ pub enum {{{operationIdCamelCase}}}Error {
 {{#isDeprecated}}
 #[deprecated]
 {{/isDeprecated}}
-pub async fn {{{operationId}}}(configuration: &configuration::Configuration, {{#allParams}}{{{paramName}}}: {{^required}}Option<{{/required}}{{#required}}{{#isNullable}}Option<{{/isNullable}}{{/required}}{{#isString}}&str{{/isString}}{{^isString}}{{^isPrimitiveType}}{{^isContainer}}models::{{/isContainer}}{{/isPrimitiveType}}{{{dataType}}}{{/isString}}{{^required}}>{{/required}}{{#required}}{{#isNullable}}>{{/isNullable}}{{/required}}{{^-last}}, {{/-last}}{{/allParams}}) -> Result<{{^returnType}}(){{/returnType}}{{{returnType}}}, Error<{{{operationIdCamelCase}}}Error>> {
+pub async fn {{{operationId}}}(configuration: &configuration::Configuration, {{#allParams}}{{{paramName}}}: {{^required}}Option<{{/required}}{{#required}}{{#isNullable}}Option<{{/isNullable}}{{/required}}{{#isString}}&str{{/isString}}{{^isString}}{{^isPrimitiveType}}{{^isContainer}}models::{{/isContainer}}{{/isPrimitiveType}}{{{dataType}}}{{/isString}}{{^required}}>{{/required}}{{#required}}{{#isNullable}}>{{/isNullable}}{{/required}}{{^-last}}, {{/-last}}{{/allParams}}) -> Result<{{#vendorExtensions.x-rust-header}}{{operationIdCamelCase}}Response{{/vendorExtensions.x-rust-header}}{{^vendorExtensions.x-rust-header}}{{^returnType}}(){{/returnType}}{{{returnType}}}{{/vendorExtensions.x-rust-header}}, Error<{{{operationIdCamelCase}}}Error>> {
     {{#allParams}}
     let {{{vendorExtensions.x-rust-param-identifier}}} = {{{paramName}}};
     {{/allParams}}

@@ -77,20 +77,31 @@ async fn offline_admission_never_requests_a_session() {
     worker.join().unwrap();
 }
 
-#[test]
-fn ambiguous_policy_requires_verification() {
-    for values in [
-        vec![],
-        vec!["enabled"],
-        vec!["unknown"],
-        vec!["disabled, enabled"],
-        vec!["disabled", "disabled"],
+#[tokio::test]
+async fn ambiguous_challenge_policy_requests_a_session() {
+    for headers in [
+        "",
+        "X-PlayFab-Validation: enabled\r\n",
+        "X-PlayFab-Validation: unknown\r\n",
+        "X-PlayFab-Validation: disabled, enabled\r\n",
+        "X-PlayFab-Validation: disabled\r\nX-PlayFab-Validation: disabled\r\n",
     ] {
-        let mut headers = reqwest::header::HeaderMap::new();
-        for value in values {
-            headers.append("x-playfab-validation", value.parse().unwrap());
-        }
-        assert!(!proof_disabled(&headers));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let issuer = format!("http://{}", listener.local_addr().unwrap());
+        let worker = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            read_request(&mut stream);
+            let body = json!({"challenge_id":"c".repeat(43),"server_id":"server","expires_at":2_000_000_000}).to_string();
+            write!(stream,"HTTP/1.1 200 OK\r\n{headers}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+        });
+        let mut requested = false;
+        let result = issue_with_session(&issuer, "127.0.0.1:7777".parse().unwrap(), "abc", || {
+            requested = true;
+            std::future::ready(None)
+        })
+        .await;
+        assert!(requested && result.is_none());
+        worker.join().unwrap();
     }
 }
 

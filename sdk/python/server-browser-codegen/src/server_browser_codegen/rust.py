@@ -99,6 +99,22 @@ def normalize_text_responses(spec: dict) -> None:
             ]
 
 
+def normalize_response_headers(spec: dict) -> None:
+    """Expose selected scalar enum headers alongside the JSON response body."""
+    for _, operation in operations(spec):
+        if not (wire := operation.get("x-rust-response-header")):
+            continue
+        response = operation["responses"]["200"]
+        header = response["headers"][wire]
+        name = header["$ref"].rsplit("/", 1)[1]
+        schema = resolve_component(spec, header)["schema"]
+        operation["x-rust-header"] = {
+            "wire": wire, "type": name, "field": re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower(),
+            "variants": [{"literal": v, "variant": v.title(), "nondefault": v != schema["default"]} for v in schema["enum"]],
+            "fallback": schema["default"].title(),
+        }
+
+
 def normalize_anyof(schemas: dict) -> None:
     def required_fields(definition: dict) -> set[str]:
         if "$ref" in definition:
@@ -151,6 +167,7 @@ def generate(root: Path, check: bool = False) -> None:
     validate_capabilities(spec)
     normalize_anyof(spec["components"]["schemas"])
     normalize_text_responses(spec)
+    normalize_response_headers(spec)
     with tempfile.TemporaryDirectory(prefix="server-browser-rust-") as temporary:
         directory = Path(temporary)
         templates = directory / "templates"
