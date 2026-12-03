@@ -472,33 +472,33 @@ def test_rust_offline_admission_from_python_signer(rust_e2e_executable, tmp_path
     claims = jwt.decode(valid[0], options={"verify_signature": False})
     private, kid = signing._key, signing._kid
     invalid = []
-    for changes in [
-        {"iss": "https://other.example"},
-        {"aud": "other"},
-        {"purpose": "invalid"},
-        {"version": 1},
-        {"sub": "not-a-playfab-id"},
-        {"exp": now - 1},
-        {"exp": now + 120},
-        {"nbf": now + 120},
-        {"iat": now + 120},
+    for reason, changes in [
+        ("Rejected", {"iss": "https://other.example"}),
+        ("AudienceMismatch", {"aud": "other"}),
+        ("Rejected", {"purpose": "invalid"}),
+        ("Rejected", {"version": 1}),
+        ("Rejected", {"sub": "not-a-playfab-id"}),
+        ("Expired", {"exp": now - 1}),
+        ("Rejected", {"exp": now + 120}),
+        ("Rejected", {"nbf": now + 120}),
+        ("Rejected", {"iat": now + 120}),
     ]:
-        invalid.append(
+        invalid.append((reason,
             jwt.encode(
                 {**claims, **changes},
                 private,
                 algorithm="RS256",
                 headers={"kid": kid, "typ": "unchained-game-join+jwt"},
             )
-        )
-    invalid.append(
+        ))
+    invalid.append(("Rejected",
         jwt.encode(
             claims,
             private,
             algorithm="RS256",
             headers={"kid": kid, "typ": "unchained-game-join+jwt", "crit": ["unknown"]},
         )
-    )
+    ))
     fixture = tmp_path / "admissions.json"
     fixture.write_text(
         json.dumps(

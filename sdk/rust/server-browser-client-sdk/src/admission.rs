@@ -325,6 +325,10 @@ impl AdmissionVerifier {
                 }
             })?
             .claims;
+        // jsonwebtoken accepts exp == now; admissions expire at that second.
+        if claims.exp <= now {
+            return Err(AdmissionError::Expired);
+        }
         let playfab = !claims.sub.is_empty()
             && claims.sub.len() <= 64
             && claims
@@ -338,10 +342,6 @@ impl AdmissionVerifier {
             || !canonical_uuid(&claims.jti)
         {
             return Err(AdmissionError::Rejected);
-        }
-        // jsonwebtoken accepts exp == now; admissions expire at that second.
-        if claims.exp <= now {
-            return Err(AdmissionError::Expired);
         }
         state.consumed.retain(|_, expires| *expires > now);
         if state.consumed.contains_key(&claims.jti) {

@@ -182,8 +182,13 @@ fn offline_admissions_from_python_signer() {
         .unwrap();
     for invalid in fixture["invalid"].as_array().unwrap() {
         assert_eq!(
-            verifier.consume(invalid.as_str().unwrap()),
-            Err(AdmissionError::Rejected)
+            verifier.consume(invalid[1].as_str().unwrap()),
+            Err(match invalid[0].as_str().unwrap() {
+                "AudienceMismatch" => AdmissionError::AudienceMismatch,
+                "Expired" => AdmissionError::Expired,
+                "Rejected" => AdmissionError::Rejected,
+                other => panic!("unknown expected error: {other}"),
+            })
         );
     }
     for token in fixture["valid"].as_array().unwrap() {
