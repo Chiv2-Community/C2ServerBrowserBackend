@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import base64
 import time
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import jwt
+from jwt.algorithms import RSAAlgorithm
 from cryptography.hazmat.primitives.asymmetric import rsa
 from server_browser_models.models import GameAdmissionClaims, Jwk, JwksResponse
 
@@ -17,35 +17,14 @@ from server_browser_backend.auth.game_identity import VerifiedGameIdentity
 TICKET_SECONDS = 60
 
 
-def public_jwk(key: rsa.RSAPublicKey, kid: str) -> Jwk:
-    numbers = key.public_numbers()
-
-    def encode(value: int) -> str:
-        return (
-            base64.urlsafe_b64encode(
-                value.to_bytes((value.bit_length() + 7) // 8, "big")
-            )
-            .decode()
-            .rstrip("=")
-        )
-
-    return Jwk(
-        kty="RSA",
-        alg="RS256",
-        use="sig",
-        kid=kid,
-        n=encode(numbers.n),
-        e=encode(numbers.e),
-    )
-
-
 class SigningKeys:
     def __init__(self):
         self._key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         self._kid = str(uuid4())
 
     def get_jwks_response(self) -> JwksResponse:
-        return JwksResponse(keys=[public_jwk(self._key.public_key(), self._kid)])
+        public = RSAAlgorithm.to_jwk(self._key.public_key(), as_dict=True)
+        return JwksResponse(keys=[Jwk.model_validate({**public, "alg": "RS256", "use": "sig", "kid": self._kid})])
 
     def issue_game_admission(
         self, *, issuer: str, server_id: str, playfab_id: str

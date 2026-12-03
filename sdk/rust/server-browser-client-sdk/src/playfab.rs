@@ -15,6 +15,10 @@ const MAX_TICKET_BYTES: usize = 16 * 1024;
 /// Reject ambiguous or credential-bearing issuers; HTTP is loopback-only.
 #[must_use]
 pub fn trusted_backend(browser: &str) -> Option<String> {
+    trusted_backend_url(browser).map(|url| url.as_str().trim_end_matches('/').to_owned())
+}
+
+pub(crate) fn trusted_backend_url(browser: &str) -> Option<reqwest::Url> {
     let url = reqwest::Url::parse(browser).ok()?;
     if !url.username().is_empty()
         || url.password().is_some()
@@ -29,8 +33,7 @@ pub fn trusted_backend(browser: &str) -> Option<String> {
         .parse::<std::net::IpAddr>()
         .ok()
         .is_some_and(|ip| ip.is_loopback());
-    (url.scheme() == "https" || (url.scheme() == "http" && loopback))
-        .then(|| url.as_str().trim_end_matches('/').to_owned())
+    (url.scheme() == "https" || (url.scheme() == "http" && loopback)).then_some(url)
 }
 
 /// Structural check only; this does not authenticate a JWT.

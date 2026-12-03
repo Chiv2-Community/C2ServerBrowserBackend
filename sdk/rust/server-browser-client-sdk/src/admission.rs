@@ -55,7 +55,7 @@ struct State {
 /// replace the entire snapshot atomically without clearing consumed admissions.
 pub struct AdmissionVerifier {
     issuer: String,
-    audience: String,
+    validation: Validation,
     state: Mutex<State>,
 }
 
@@ -121,27 +121,22 @@ impl AdmissionVerifier {
     /// # Errors
     /// Rejects non-HTTPS issuers (except loopback HTTP) or malformed UUIDs.
     pub fn new(issuer: &str, server_id: &str) -> Result<Self, AdmissionError> {
-        let url = reqwest::Url::parse(issuer).map_err(|_| AdmissionError::Configuration)?;
-        let loopback = url.host_str().is_some_and(|host| {
-            host.trim_matches(['[', ']'])
-                .parse::<std::net::IpAddr>()
-                .is_ok_and(|ip| ip.is_loopback())
-        });
-        if !(url.scheme() == "https" || url.scheme() == "http" && loopback)
-            || url.host_str().is_none()
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
+        if issuer.len() > 2048
             || issuer.ends_with('/')
-            || issuer.len() > 2048
+            || crate::playfab::trusted_backend_url(issuer).is_none()
             || !canonical_uuid(server_id)
         {
             return Err(AdmissionError::Configuration);
         }
+        let mut validation = Validation::new(Algorithm::RS256);
+        validation.leeway = 0;
+        validation.validate_nbf = true;
+        validation.set_issuer(&[issuer]);
+        validation.set_audience(&[format!("urn:unchained:server:{server_id}")]);
+        validation.set_required_spec_claims(&["iss", "aud", "sub", "exp", "nbf"]);
         Ok(Self {
             issuer: issuer.to_owned(),
-            audience: format!("urn:unchained:server:{server_id}"),
+            validation,
             state: Mutex::new(State {
                 keys: HashMap::new(),
                 refreshed: None,
@@ -246,25 +241,13 @@ impl AdmissionVerifier {
             return Err(AdmissionError::Rejected);
         }
         let header = decode_header(token).map_err(|_| AdmissionError::Rejected)?;
-        if header.alg != Algorithm::RS256
-            || header.typ.as_deref() != Some("unchained-game-join+jwt")
-            || header.jku.is_some()
-            || header.jwk.is_some()
-            || header.x5u.is_some()
-        {
+        if header.typ.as_deref() != Some("unchained-game-join+jwt") {
             return Err(AdmissionError::Rejected);
         }
         let kid = header
             .kid
             .filter(|kid| !kid.is_empty() && kid.len() <= 128)
             .ok_or(AdmissionError::Rejected)?;
-        let mut validation = Validation::new(Algorithm::RS256);
-        validation.set_issuer(&[&self.issuer]);
-        validation.set_audience(&[&self.audience]);
-        validation.set_required_spec_claims(&["iss", "aud", "sub", "exp", "nbf", "iat"]);
-        // Validate all times below, together with the maximum admission lifetime.
-        validation.validate_exp = false;
-        validation.validate_nbf = false;
         let mut state = self
             .state
             .lock()
@@ -279,7 +262,7 @@ impl AdmissionVerifier {
             .keys
             .get(&kid)
             .ok_or(AdmissionError::KeysUnavailable)?;
-        let claims = decode::<GameAdmissionClaims>(token, key, &validation)
+        let claims = decode::<GameAdmissionClaims>(token, key, &self.validation)
             .map_err(|_| AdmissionError::Rejected)?
             .claims;
         let playfab = !claims.sub.is_empty()
@@ -291,8 +274,8 @@ impl AdmissionVerifier {
         if claims.version != 2
             || !playfab
             || claims.iat < 0
-            || claims.iat > now
             || claims.nbf != claims.iat
+            // jsonwebtoken accepts exp == now; admissions expire at that second.
             || claims.exp <= now
             || claims.exp <= claims.iat
             || claims.exp.saturating_sub(claims.iat) > 60
