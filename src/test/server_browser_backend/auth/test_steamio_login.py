@@ -1,7 +1,10 @@
 import asyncio
+import json
+import logging
 import subprocess
+import sys
 from contextlib import asynccontextmanager
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -10,6 +13,19 @@ from server_browser_backend.auth.verifier_session import (
     ManagedVerifierSession,
     SessionUnavailable,
 )
+
+
+@pytest.mark.parametrize("pipe", [True, False])
+def test_child_outputs_only_requested_session_fields(monkeypatch, capsys, pipe):
+    monkeypatch.setattr(logging, "disable", Mock())
+    monkeypatch.setattr(sys, "argv", ["helper", "session.json", "--stored-session"]
+                        + (["--session-pipe"] if pipe else []))
+    monkeypatch.setattr(steamio_login, "_stored_login", AsyncMock(return_value={
+        "PlayFabId": "ABC", "SessionTicket": "private-ticket", "SteamRefreshToken": "private-refresh",
+    }))
+    steamio_login.main()
+    expected = {"SessionTicket": "private-ticket"} if pipe else {"session_acquired": True}
+    assert json.loads(capsys.readouterr().out) == {"PlayFabId": "ABC", **expected}
 
 
 def test_token_file_is_private_bounded_and_not_a_symlink(tmp_path):

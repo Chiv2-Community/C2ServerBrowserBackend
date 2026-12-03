@@ -6,9 +6,7 @@ import argparse
 import asyncio
 import json
 import logging
-import os
 import re
-import stat
 import sys
 import time
 from pathlib import Path
@@ -20,6 +18,7 @@ from server_browser_backend.auth.steam_login import (
 from server_browser_backend.auth.verifier_session import SessionUnavailable
 from server_browser_backend.auth.verifier_credentials import (
     read_credentials,
+    read_private_bytes,
     write_credentials,
 )
 
@@ -46,19 +45,8 @@ class SteamioSessionLogin:
 
 
 def _read_token(path: Path) -> str:
-    # Do not follow symlinks or accept credentials readable by other users.
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as source:
-        info = os.fstat(source.fileno())
-        if (
-            not stat.S_ISREG(info.st_mode)
-            or info.st_uid != os.geteuid()
-            or info.st_mode & 0o077
-            or not 0 < info.st_size <= 16384
-        ):
-            raise SessionUnavailable()
-        token = source.read(16385).decode("ascii").strip()
-    if not token or len(token) > 16384 or any(c.isspace() for c in token):
+    token = read_private_bytes(path, 16384).decode("ascii").strip()
+    if not token or any(c.isspace() for c in token):
         raise SessionUnavailable()
     return token
 
@@ -118,7 +106,7 @@ async def _stored_login(path: Path) -> dict:
     return value
 
 
-if __name__ == "__main__":
+def main() -> None:
     parser = argparse.ArgumentParser(description="Check headless verifier login.")
     parser.add_argument("token_file", type=Path)
     parser.add_argument("--session-pipe", action="store_true", help=argparse.SUPPRESS)
@@ -132,6 +120,13 @@ if __name__ == "__main__":
             value = asyncio.run(_login(_read_token(arguments.token_file)))
     except Exception:
         sys.exit("Verifier Steam login unavailable")
-    if not arguments.session_pipe:
-        value = {"PlayFabId": value["PlayFabId"], "session_acquired": True}
-    print(json.dumps(value), flush=True)
+    output = {"PlayFabId": value["PlayFabId"]}
+    if arguments.session_pipe:
+        output["SessionTicket"] = value["SessionTicket"]
+    else:
+        output["session_acquired"] = True
+    print(json.dumps(output), flush=True)
+
+
+if __name__ == "__main__":
+    main()

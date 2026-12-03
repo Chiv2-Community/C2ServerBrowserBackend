@@ -38,6 +38,16 @@ def test_private_atomic_session_storage(saved_session):
     assert list(path.parent.glob(".verifier-session-*")) == []
 
 
+def test_oversized_encoded_update_preserves_saved_session(saved_session):
+    path, value = saved_session
+    escaped_token = '"' * 16384
+    with pytest.raises(SessionUnavailable):
+        write_credentials(path, {
+            **value, "steam_refresh_token": escaped_token, "steam_access_token": escaped_token,
+        })
+    assert read_credentials(path) == value
+
+
 @pytest.mark.parametrize("mode", [0o644, 0o660])
 def test_shared_session_files_are_rejected(saved_session, mode):
     path, _ = saved_session
@@ -64,11 +74,15 @@ def test_symlinks_are_not_read_or_replaced(saved_session):
     "patch",
     [
         {"version": 2},
+        {"version": True},
+        {"version": 1.0},
         {"steam_refresh_token": ""},
         {"steam_access_token": "has whitespace"},
         {"playfab_session_ticket": ""},
         {"playfab_id": "not-an-id"},
         {"updated_at": float("nan")},
+        {"updated_at": True},
+        {"updated_at": 10**400},
     ],
 )
 def test_invalid_session_contents_are_rejected(saved_session, patch):
