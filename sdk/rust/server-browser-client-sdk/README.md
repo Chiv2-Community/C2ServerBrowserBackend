@@ -116,8 +116,10 @@ The plugin supplies its local session, prepares native travel options, compares
 the claimed account with verified `sub`, and guards native identity setters.
 Use `Registration::new_with_admissions` to bind admission to accepted SDK lease
 state. Every registration fetches JWKS before publishing trust. The `run` driver
-also refreshes keys periodically and pauses admission on failure, shutdown, or
-cancellation. No response-observing transport adapter is required.
+also refreshes keys periodically. A failed refresh leaves the last snapshot
+usable only while it is fresh and the lease is live; a new registration without
+keys rejects all admissions. A successful `{"keys":[]}` revokes all keys
+immediately. Registration failure, shutdown, or cancellation pauses admission.
 See the [authentication scheme](../../../docs/unchained-authentication.md) for
 ticket and host requirements, and [server setup](../../../docs/server-setup.md)
 for verifier configuration.

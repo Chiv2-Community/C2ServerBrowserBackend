@@ -43,8 +43,10 @@ impl fmt::Display for AdmissionError {
 }
 impl std::error::Error for AdmissionError {}
 
+pub(crate) type KeySnapshot = HashMap<String, DecodingKey>;
+
 struct State {
-    keys: HashMap<String, DecodingKey>,
+    keys: KeySnapshot,
     refreshed: Option<std::time::Instant>,
     consumed: HashMap<String, i64>,
 }
@@ -96,7 +98,25 @@ impl AdmissionVerifier {
         &self,
         client: &reqwest::Client,
     ) -> Result<JwksResponse, AdmissionError> {
-        let url = format!("{}/api/v1/auth/jwks.json", self.issuer);
+        let keys = Self::fetch_keys(&self.issuer, client).await?;
+        self.replace_keys(keys.clone())?;
+        Ok(keys)
+    }
+
+    pub(crate) async fn registration_keys(
+        issuer: &str,
+        server_id: &str,
+        client: &reqwest::Client,
+    ) -> Result<KeySnapshot, AdmissionError> {
+        Self::validate_identity(issuer, server_id)?;
+        Self::decode_keys(Self::fetch_keys(issuer, client).await?)
+    }
+
+    async fn fetch_keys(
+        issuer: &str,
+        client: &reqwest::Client,
+    ) -> Result<JwksResponse, AdmissionError> {
+        let url = format!("{issuer}/api/v1/auth/jwks.json");
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             let mut response = client
                 .get(&url)
@@ -117,20 +137,13 @@ impl AdmissionVerifier {
                 }
                 bytes.extend_from_slice(&chunk);
             }
-            let keys: JwksResponse =
-                serde_json::from_slice(&bytes).map_err(|_| AdmissionError::Configuration)?;
-            self.replace_keys(keys.clone())?;
-            Ok(keys)
+            serde_json::from_slice(&bytes).map_err(|_| AdmissionError::Configuration)
         })
         .await
         .map_err(|_| AdmissionError::KeysUnavailable)?
     }
 
-    /// Pin the configured backend issuer and this process's fresh registration.
-    ///
-    /// # Errors
-    /// Rejects non-HTTPS issuers (except loopback HTTP) or malformed UUIDs.
-    pub fn new(issuer: &str, server_id: &str) -> Result<Self, AdmissionError> {
+    fn validate_identity(issuer: &str, server_id: &str) -> Result<(), AdmissionError> {
         if issuer.len() > 2048
             || issuer.ends_with('/')
             || crate::playfab::trusted_backend_url(issuer).is_none()
@@ -138,6 +151,15 @@ impl AdmissionVerifier {
         {
             return Err(AdmissionError::Configuration);
         }
+        Ok(())
+    }
+
+    /// Pin the configured backend issuer and this process's fresh registration.
+    ///
+    /// # Errors
+    /// Rejects non-HTTPS issuers (except loopback HTTP) or malformed UUIDs.
+    pub fn new(issuer: &str, server_id: &str) -> Result<Self, AdmissionError> {
+        Self::validate_identity(issuer, server_id)?;
         let mut validation = Validation::new(Algorithm::RS256);
         validation.leeway = 0;
         validation.validate_nbf = true;
@@ -163,6 +185,10 @@ impl AdmissionVerifier {
     /// # Errors
     /// Rejects duplicate IDs, unsupported keys, oversized snapshots, or bad RSA.
     pub fn replace_keys(&self, jwks: JwksResponse) -> Result<(), AdmissionError> {
+        self.install_keys(Self::decode_keys(jwks)?)
+    }
+
+    pub(crate) fn decode_keys(jwks: JwksResponse) -> Result<KeySnapshot, AdmissionError> {
         if jwks.keys.len() > MAX_KEYS {
             return Err(AdmissionError::Configuration);
         }
@@ -183,6 +209,10 @@ impl AdmissionVerifier {
                 .map_err(|_| AdmissionError::Configuration)?;
             keys.insert(jwk.kid, key);
         }
+        Ok(keys)
+    }
+
+    pub(crate) fn install_keys(&self, keys: KeySnapshot) -> Result<(), AdmissionError> {
         let mut state = self
             .state
             .lock()

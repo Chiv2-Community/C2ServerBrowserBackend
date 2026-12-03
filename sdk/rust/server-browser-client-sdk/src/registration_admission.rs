@@ -1,8 +1,5 @@
 //! Admission follows accepted lifecycle state, never raw transport responses.
-use crate::{
-    admission::AdmissionVerifier, admission_lease::AdmissionLease, models::JwksResponse, Event,
-    SdkError,
-};
+use crate::{admission::AdmissionVerifier, admission_lease::AdmissionLease, Event, SdkError};
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -29,17 +26,15 @@ impl RegistrationAdmissions {
                 };
                 let keys = if matches!(event, Ok(Event::Registered { .. })) {
                     // Every registration fetches before publishing admission trust.
-                    let keys = match AdmissionVerifier::new(&self.issuer, id) {
-                        Ok(verifier) => verifier.refresh_keys(&self.client).await.ok(),
-                        Err(_) => None,
-                    };
-                    Some(keys.unwrap_or_else(|| JwksResponse::new(vec![])))
+                    AdmissionVerifier::registration_keys(&self.issuer, id, &self.client)
+                        .await
+                        .ok()
                 } else {
                     None
                 };
                 if self
                     .state
-                    .publish(&self.issuer, Some(id), Some(deadline), keys)
+                    .publish_snapshot(&self.issuer, Some(id), Some(deadline), Ok(keys))
                     .is_err()
                 {
                     self.state.pause();

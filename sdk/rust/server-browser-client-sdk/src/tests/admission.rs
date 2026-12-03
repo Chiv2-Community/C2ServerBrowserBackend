@@ -35,6 +35,29 @@ async fn http_key_refresh_replaces_keys_without_clearing_replays() {
 }
 
 #[tokio::test]
+async fn failed_refresh_retains_trust_but_an_empty_snapshot_revokes_it() {
+    let (issuer, server) = jwks_server(vec![(503, vec![]), (200, br#"{"keys":[]}"#.to_vec())]);
+    let verifier = AdmissionVerifier::new(&issuer, SERVER).unwrap();
+    verifier
+        .replace_keys(JwksResponse::new(vec![keys().1.clone()]))
+        .unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let now = AdmissionVerifier::now().unwrap();
+    let mut claims = claims(now);
+    claims["iss"] = json!(issuer);
+    let ticket = token(&claims);
+
+    assert!(verifier.refresh_keys(&client).await.is_err());
+    assert!(verifier.validate_at(&ticket, now, false).is_ok());
+    verifier.refresh_keys(&client).await.unwrap();
+    assert_eq!(
+        verifier.validate_at(&ticket, now, false),
+        Err(AdmissionError::KeysUnavailable)
+    );
+    server.join().unwrap();
+}
+
+#[tokio::test]
 async fn http_key_refresh_rejects_failed_malformed_and_oversized_responses() {
     for (status, body, expected) in [
         (

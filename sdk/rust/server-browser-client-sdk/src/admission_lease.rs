@@ -1,6 +1,6 @@
 //! Registration-bound offline admission state. No network work runs during login.
 use crate::{
-    admission::{AdmissionError, AdmissionVerifier},
+    admission::{AdmissionError, AdmissionVerifier, KeySnapshot},
     models::{GameAdmissionClaims, JwksResponse},
 };
 use std::{
@@ -34,6 +34,21 @@ impl AdmissionLease {
         deadline: Option<Instant>,
         keys: Option<JwksResponse>,
     ) -> Result<(), AdmissionError> {
+        self.publish_snapshot(
+            issuer,
+            server_id,
+            deadline,
+            keys.map(AdmissionVerifier::decode_keys).transpose(),
+        )
+    }
+
+    pub(crate) fn publish_snapshot(
+        &self,
+        issuer: &str,
+        server_id: Option<&str>,
+        deadline: Option<Instant>,
+        keys: Result<Option<KeySnapshot>, AdmissionError>,
+    ) -> Result<(), AdmissionError> {
         let mut lease = self
             .lease
             .lock()
@@ -56,8 +71,10 @@ impl AdmissionLease {
                 deadline,
             });
         }
-        if let (Some(current), Some(keys)) = (lease.as_mut(), keys) {
-            if let Err(error) = current.verifier.replace_keys(keys) {
+        if let Some(current) = lease.as_mut() {
+            if let Err(error) = keys
+                .and_then(|keys| keys.map_or(Ok(()), |keys| current.verifier.install_keys(keys)))
+            {
                 current.deadline = None;
                 return Err(error);
             }

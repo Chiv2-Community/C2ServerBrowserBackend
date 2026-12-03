@@ -67,7 +67,7 @@ impl Fake {
     }
 }
 
-pub(crate) mod admission_support;
+pub mod admission_support;
 mod admissions;
 impl RegistrationTransport for Arc<Fake> {
     async fn register(
