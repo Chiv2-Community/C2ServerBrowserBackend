@@ -73,16 +73,16 @@ def test_shared_session_files_are_rejected(saved_session, mode):
         read_credentials(path)
 
 
-def test_symlinks_are_not_read_or_replaced(saved_session):
+@pytest.mark.parametrize("operation", ["read", "write"])
+def test_symlinks_are_not_read_or_replaced(saved_session, operation):
     path, value = saved_session
     link = path.parent / "link"
     link.symlink_to(path)
-    for action in (
-        lambda: read_credentials(link),
-        lambda: write_credentials(link, value),
-    ):
-        with pytest.raises(SessionUnavailable):
-            action()
+    with pytest.raises(SessionUnavailable):
+        if operation == "read":
+            read_credentials(link)
+        else:
+            write_credentials(link, value)
     assert link.is_symlink()
     assert read_credentials(path) == value
 
@@ -109,10 +109,7 @@ def test_invalid_session_contents_are_rejected(saved_session, patch):
         read_credentials(path)
 
 
-@pytest.mark.parametrize("success", [True, False])
-def test_renewal_preserves_account_and_updates_saved_tokens(
-    saved_session, monkeypatch, success
-):
+def test_renewal_rotates_tokens_and_removes_legacy_access_token(saved_session, monkeypatch):
     path, value = saved_session
     legacy = {**value, "steam_access_token": "private-legacy-access"}
     path.write_text(json.dumps(legacy))
@@ -121,20 +118,24 @@ def test_renewal_preserves_account_and_updates_saved_tokens(
         "_login",
         AsyncMock(
             return_value=SteamRefreshResult(
-                PlayFabSession("ABC" if success else "DEF", "replacement"), "rotated-refresh"
+                PlayFabSession("ABC", "replacement"), "rotated-refresh"
             )
         ),
     )
-    if success:
+    asyncio.run(steamio_login._stored_login(path, "ABC"))
+    updated = read_credentials(path)
+    assert updated["steam_refresh_token"] == "rotated-refresh"
+    assert updated["playfab_session_ticket"] == "replacement"
+    assert "steam_access_token" not in updated
+
+
+def test_renewal_rejects_mismatched_provider_account(saved_session, monkeypatch):
+    path, original = saved_session
+    result = SteamRefreshResult(PlayFabSession("DEF", "replacement"), "rotated-refresh")
+    monkeypatch.setattr(steamio_login, "_login", AsyncMock(return_value=result))
+    with pytest.raises(SessionUnavailable):
         asyncio.run(steamio_login._stored_login(path, "ABC"))
-        updated = read_credentials(path)
-        assert updated["steam_refresh_token"] == "rotated-refresh"
-        assert updated["playfab_session_ticket"] == "replacement"
-        assert "steam_access_token" not in json.loads(path.read_bytes())
-    else:
-        with pytest.raises(SessionUnavailable):
-            asyncio.run(steamio_login._stored_login(path, "ABC"))
-        assert read_credentials(path) == legacy
+    assert read_credentials(path) == original
 
 
 @pytest.fixture
@@ -175,10 +176,49 @@ def test_stale_renewal_cannot_revert_account_switch(saved_session, monkeypatch):
 
 
 def test_default_startup_requires_a_session(startup_environment):
-    from server_browser_backend.main import create_default_app, create_unvalidated_app
+    from server_browser_backend.main import create_default_app
 
     with pytest.raises(ValueError):
         create_default_app()
+
+
+def test_disabled_startup_does_not_require_a_session(startup_environment):
+    from server_browser_backend.main import create_unvalidated_app
+
+    assert create_unvalidated_app().browser_api.game_join is None
+
+
+@pytest.mark.parametrize("self_signed", [False, True], ids=["verified", "self-signed"])
+@pytest.mark.parametrize("issuer,accepted", [
+    ("https://browser.example/api", True),
+    ("http://127.0.0.1:8080", True),
+    ("http://[::1]:8080", True),
+    ("http://browser.example", False),
+    ("http://192.0.2.1", False),
+    ("https://user@browser.example", False),
+    ("https://browser.example?key=value", False),
+    ("https://browser.example#fragment", False),
+    ("https://browser.example/", False),
+])
+def test_issuing_modes_validate_configured_issuer(
+    startup_environment, monkeypatch, self_signed, issuer, accepted
+):
+    from server_browser_backend.main import create_default_app
+
+    monkeypatch.setenv("GAME_JOIN_VERIFIER_SESSION_TICKET", "test-session")
+    monkeypatch.setenv("GAME_JOIN_AUDIENCE", issuer)
+    if accepted:
+        app = create_default_app(no_playfab_verify=self_signed)
+        assert app.browser_api.game_join.audience == issuer
+    else:
+        with pytest.raises(ValueError, match="issuer"):
+            create_default_app(no_playfab_verify=self_signed)
+
+
+def test_disabled_startup_ignores_invalid_issuer(startup_environment, monkeypatch):
+    from server_browser_backend.main import create_unvalidated_app
+
+    monkeypatch.setenv("GAME_JOIN_AUDIENCE", "http://browser.example")
     assert create_unvalidated_app().browser_api.game_join is None
 
 
@@ -197,17 +237,17 @@ def test_default_startup_reuses_saved_session(
     login.assert_not_called()
 
 
-def test_default_startup_rejects_invalid_or_mismatched_session(
-    startup_environment, saved_session, monkeypatch
+@pytest.mark.parametrize("invalid", ["account", "permissions"])
+def test_default_startup_rejects_invalid_session(
+    startup_environment, saved_session, monkeypatch, invalid
 ):
     from server_browser_backend.main import create_default_app
 
     path, _ = saved_session
     monkeypatch.setenv("STEAM_SESSION_FILE", str(path))
-    monkeypatch.setenv("GAME_JOIN_VERIFIER_PLAYFAB_ID", "DEF")
-    with pytest.raises(ValueError):
-        create_default_app()
-    monkeypatch.delenv("GAME_JOIN_VERIFIER_PLAYFAB_ID")
-    path.chmod(0o644)
+    if invalid == "account":
+        monkeypatch.setenv("GAME_JOIN_VERIFIER_PLAYFAB_ID", "DEF")
+    else:
+        path.chmod(0o644)
     with pytest.raises(ValueError):
         create_default_app()

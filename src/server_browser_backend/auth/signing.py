@@ -17,6 +17,29 @@ from server_browser_backend.auth.game_identity import VerifiedGameIdentity
 TICKET_SECONDS = 60
 
 
+def validate_admission_issuer(issuer: str) -> None:
+    if not issuer or len(issuer) > 2048 or "\0" in issuer:
+        raise ValueError("Invalid game admission issuer")
+    parsed = urlsplit(issuer)
+    if parsed.scheme == "http":
+        try:
+            allowed = ip_address(parsed.hostname or "").is_loopback
+        except ValueError:
+            allowed = False
+    else:
+        allowed = parsed.scheme == "https"
+    if (
+        not allowed
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or issuer.endswith("/")
+    ):
+        raise ValueError("Invalid game admission issuer")
+
+
 class SigningKeys:
     def __init__(self):
         self._key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -30,23 +53,9 @@ class SigningKeys:
         self, *, issuer: str, server_id: str, playfab_id: str
     ) -> tuple[str, int]:
         """Callers must verify account control unless isolated offline mode is explicit."""
-        parsed = urlsplit(issuer)
-        try:
-            loopback = ip_address(parsed.hostname or "").is_loopback
-        except ValueError:
-            loopback = False
-        if (
-            parsed.scheme != "https"
-            and not (parsed.scheme == "http" and loopback)
-            or not parsed.hostname
-            or parsed.username
-            or parsed.password
-            or parsed.query
-            or parsed.fragment
-            or issuer.endswith("/")
-            or str(UUID(server_id)) != server_id
-        ):
-            raise ValueError("Invalid verified game admission identity or issuer")
+        validate_admission_issuer(issuer)
+        if str(UUID(server_id)) != server_id:
+            raise ValueError("Invalid game admission server ID")
         identity = VerifiedGameIdentity(playfab_id)
         now = int(time.time())
         expires = now + TICKET_SECONDS

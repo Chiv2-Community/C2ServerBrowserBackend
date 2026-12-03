@@ -54,10 +54,6 @@ def test_reads_claimed_account_with_independent_verifier_session():
     assert instance._opener.open.call_args.kwargs == {"timeout": 5}
 
 
-def test_verification_attests_only_playfab_control():
-    assert verifier(account()).verify("A1B2", PROOF) == VerifiedGameIdentity("A1B2")
-
-
 @pytest.mark.parametrize(
     "credential", [None, "", "a" * 8193, "a\nb", "a\rb", "has space", "非ascii"]
 )
@@ -98,18 +94,8 @@ def test_rejects_missing_mismatched_or_private_proofs(payload):
         verifier(payload).verify("A1B2", PROOF)
 
 
-@pytest.mark.parametrize(
-    "status,expected",
-    [
-        (400, GameIdentityUnavailable),
-        (401, GameIdentityUnavailable),
-        (403, GameIdentityUnavailable),
-        (302, GameIdentityUnavailable),
-        (429, GameIdentityUnavailable),
-        (500, GameIdentityUnavailable),
-    ],
-)
-def test_sanitizes_http_errors(status, expected):
+@pytest.mark.parametrize("status", [302, 400, 401, 403, 429, 500])
+def test_sanitizes_http_errors(status):
     instance = verifier(account())
     instance._opener.open.side_effect = urllib.error.HTTPError(
         instance.url,
@@ -118,7 +104,7 @@ def test_sanitizes_http_errors(status, expected):
         {},
         io.BytesIO(b"sensitive-account-data"),
     )
-    with pytest.raises(expected) as error:
+    with pytest.raises(GameIdentityUnavailable) as error:
         instance.verify("A1B2", PROOF)
     assert "private-session-ticket" not in str(error.value)
     assert "sensitive-account-data" not in str(error.value)

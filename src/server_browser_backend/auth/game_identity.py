@@ -79,30 +79,29 @@ class PlayFabIdentityVerifier:
             urllib.request.ProxyHandler({}), _NoRedirect()
         )
 
-    def _call(self, operation: str, body: dict) -> dict:
+    def _get_user_data(self, playfab_id: str) -> dict:
         session = self._session_ticket
         if isinstance(session, str):
-            return self._request(operation, body, session)
+            return self._request(playfab_id, session)
         try:
             ticket = session.ticket()
             try:
-                return self._request(operation, body, ticket)
+                return self._request(playfab_id, ticket)
             except _SessionRejected:
                 session.invalidate(ticket)
             ticket = session.ticket()
             try:
-                return self._request(operation, body, ticket)
+                return self._request(playfab_id, ticket)
             except _SessionRejected:
                 session.invalidate(ticket, cooldown=True)
                 raise
         except SessionUnavailable:
             raise GameIdentityUnavailable("Verifier login unavailable") from None
 
-    def _request(self, operation: str, body: dict, ticket: str) -> dict:
-        # Operations are selected internally, never from a client-supplied URL.
+    def _request(self, playfab_id: str, ticket: str) -> dict:
         request = urllib.request.Request(
-            self.url.rsplit("/", 1)[0] + "/" + operation,
-            data=json.dumps(body).encode(),
+            self.url,
+            data=json.dumps({"PlayFabId": playfab_id, "Keys": ["UnchainedJoin_v1"]}).encode(),
             headers={
                 "Content-Type": "application/json",
                 "X-Authorization": ticket,
@@ -141,7 +140,7 @@ class PlayFabIdentityVerifier:
             raise GameIdentityUnavailable(
                 "Game identity verification unavailable"
             ) from None
-        except (OSError, TimeoutError, http.client.HTTPException):
+        except (OSError, http.client.HTTPException):
             raise GameIdentityUnavailable(
                 "Game identity verification unavailable"
             ) from None
@@ -162,10 +161,7 @@ class PlayFabIdentityVerifier:
             or re.fullmatch(r"uc-proof-v1:[0-9a-f]{64}", proof) is None
         ):
             raise InvalidGameCredential("Invalid account-control proof")
-        payload = self._call(
-            "GetUserData",
-            {"PlayFabId": identity.playfab_id, "Keys": ["UnchainedJoin_v1"]},
-        )
+        payload = self._get_user_data(identity.playfab_id)
         try:
             data = payload["Data"]
             if type(data) is not dict:
@@ -180,7 +176,5 @@ class PlayFabIdentityVerifier:
             ):
                 raise InvalidGameCredential("Account-control proof rejected")
             return identity
-        except InvalidGameCredential:
-            raise
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             raise GameIdentityUnavailable("Invalid game identity response") from None

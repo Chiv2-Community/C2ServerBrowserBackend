@@ -119,8 +119,6 @@ def _create_app(mode: AdmissionMode) -> Application:
         raise ValueError(
             "Game join validation requires both an independent verifier session and --game-join-audience"
         )
-    if isinstance(verifier_session, ManagedVerifierSession):
-        verifier_session.ticket()
     game_join = (
         GameJoinService(
             server_list,
@@ -131,6 +129,8 @@ def _create_app(mode: AdmissionMode) -> Application:
         if audience
         else None
     )
+    if isinstance(verifier_session, ManagedVerifierSession):
+        verifier_session.ticket()
     motd_directory = Path(__file__).resolve().parent / "assets/motd"
     if not motd_directory.exists():
         motd_directory = Path(__file__).resolve().parents[2] / "assets/motd"

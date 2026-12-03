@@ -20,7 +20,6 @@ class HeaderField:
     enum: tuple[str, ...] | None
     enum_type: str | None
     default: str | int | float | bool | None
-    has_default: bool
 
 
 @dataclass(frozen=True)
@@ -142,7 +141,7 @@ def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
     return HeaderField(
         field_name(wire), wire.lower(), typ,
         tuple(schema["enum"]) if "enum" in schema else None,
-        enum_type, default, "default" in schema,
+        enum_type, default,
     )
 
 
@@ -201,8 +200,7 @@ def metadata(spec: dict) -> tuple[RouteHeaders, ...]:
     return tuple(result)
 
 
-def python_source(spec: dict, routes: Sequence[RouteHeaders] | None = None) -> str:
-    routes = metadata(spec) if routes is None else routes
+def python_source(routes: Sequence[RouteHeaders]) -> str:
     declarations = []
     descriptors = []
     for route in routes:
@@ -238,12 +236,12 @@ def python_source(spec: dict, routes: Sequence[RouteHeaders] | None = None) -> s
     )
 
 
-def rust_source(spec: dict, routes: Sequence[RouteHeaders] | None = None) -> str:
-    routes = metadata(spec) if routes is None else routes
+def rust_source(routes: Sequence[RouteHeaders]) -> str:
     declarations = []
     for route in routes:
         fields = []
         initializers = []
+        defaults = dict(route.responses).get("default", ())
         for item in route.fields:
             if item.enum_type:
                 typ = "crate::" + item.enum_type
@@ -258,16 +256,14 @@ def rust_source(spec: dict, routes: Sequence[RouteHeaders] | None = None) -> str
             else:
                 typ = {"string": "String", "integer": "i64", "number": "f64", "boolean": "bool"}[item.kind]
             fields.append(render("rust/models/header_field.template", name=item.name, type=typ))
-            statuses = [s for s, members in route.responses if item.name in members]
-            explicit = [s for s, _ in route.responses if s != "default"]
-            conditions = [f"status == {s}" for s in statuses if s != "default"]
-            if "default" in statuses:
-                conditions = [f"status != {s}" for s in explicit if s not in statuses]
-                condition = " && ".join(conditions)
+            if item.name in defaults:
+                condition = " && ".join(f"status != {s}" for s, members in route.responses
+                                        if s != "default" and item.name not in members)
             else:
-                condition = " || ".join(conditions)
+                condition = " || ".join(f"status == {s}" for s, members in route.responses
+                                        if item.name in members)
             fallback = "None"
-            if item.has_default:
+            if item.default is not None:
                 fallback = f"Some({json.dumps(json.dumps(item.default))})"
             parse = f"decode(&values({json.dumps(item.wire)}), {json.dumps(item.kind)}, {fallback})"
             value = f"if {condition} {{ {parse} }} else {{ None }}" if condition else parse

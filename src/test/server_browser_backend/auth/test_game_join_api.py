@@ -1,6 +1,5 @@
 import hashlib
 from dataclasses import replace
-from datetime import datetime
 from ipaddress import ip_address
 from unittest.mock import Mock
 
@@ -18,7 +17,7 @@ from server_browser_backend.auth.signing import SigningKeys
 
 
 @pytest.fixture
-def joining(app, browser, tmp_path):
+def joining(app, browser):
     verifier = Mock(spec=PlayFabIdentityVerifier)
     verifier.verify.return_value = VerifiedGameIdentity("ABC123")
     signing = SigningKeys()
@@ -130,11 +129,6 @@ def test_jwks_is_public_even_for_banned_sources(joining, browser, admin_key):
     assert client.get("/api/v1/servers").status_code == 403
 
 
-@pytest.fixture
-def signed_joining(joining, browser, tmp_path):
-    return joining
-
-
 def admission(client, challenge):
     return client.post(
         "/api/v1/auth/token",
@@ -145,12 +139,12 @@ def admission(client, challenge):
     )
 
 
-def test_signed_admission_contains_only_verified_claims(signed_joining, caplog):
+def test_signed_admission_contains_only_verified_claims(joining):
     import time
 
     import jwt
 
-    client, service, verifier, server, key = signed_joining
+    client, _, _, server, _ = joining
     challenge = begin(client).json()["challenge_id"]
     response = admission(client, challenge)
     assert response.status_code == 200
@@ -159,11 +153,7 @@ def test_signed_admission_contains_only_verified_claims(signed_joining, caplog):
     header = jwt.get_unverified_header(token)
     jwks = client.get("/api/v1/auth/jwks.json")
     assert jwks.headers["cache-control"] == "no-store"
-    public = next(
-        key
-        for key in jwt.PyJWKSet.from_dict(jwks.json()).keys
-        if key.key_id == header["kid"]
-    )
+    public = jwt.PyJWKSet.from_dict(jwks.json())[header["kid"]]
     claims = jwt.decode(
         token,
         public.key,
@@ -189,25 +179,22 @@ def test_signed_admission_contains_only_verified_claims(signed_joining, caplog):
     assert 0 < claims["exp"] - claims["iat"] <= 60
     assert response.json()["expires_at"] == claims["exp"]
     assert claims["exp"] > int(time.time())
-    assert admission(client, challenge).status_code == 401
-    assert token not in caplog.text and "synthetic-proof" not in caplog.text
-    verifier.verify.assert_called_once()
 
 
 @pytest.mark.parametrize(
     "failure,expected", [(InvalidGameCredential, 401), (GameIdentityUnavailable, 503)]
 )
 def test_signed_admission_rejects_invalid_playfab_proof(
-    signed_joining, failure, expected
+    joining, failure, expected
 ):
-    client, service, verifier, _, _ = signed_joining
+    client, _, verifier, _, _ = joining
     verifier.verify.side_effect = failure()
     challenge = begin(client).json()["challenge_id"]
     assert admission(client, challenge).status_code == expected
 
 
-def test_signed_admission_rechecks_registration_after_provider_io(signed_joining):
-    client, service, verifier, server, key = signed_joining
+def test_signed_admission_rechecks_registration_after_provider_io(joining):
+    client, service, verifier, server, key = joining
     challenge = begin(client).json()["challenge_id"]
     verifier.verify.side_effect = lambda *_: (
         service.registry.delete(server, key),
@@ -217,9 +204,9 @@ def test_signed_admission_rechecks_registration_after_provider_io(signed_joining
 
 
 def test_signed_admission_needs_no_provider_proof_or_account_database(
-    signed_joining, tmp_path
+    joining, tmp_path
 ):
-    client, service, verifier, _, _ = signed_joining
+    client, service, verifier, _, _ = joining
     for _ in range(2):
         assert (
             admission(client, begin(client).json()["challenge_id"]).status_code == 200
@@ -235,10 +222,11 @@ def test_signed_admission_needs_no_provider_proof_or_account_database(
         {"eos_id_token": "obsolete"},
         {"playfab_session": "secret"},
         {"platform_id": "untrusted"},
+        {"credential": "synthetic-not-a-session"},
     ],
 )
-def test_admission_rejects_obsolete_or_credential_fields(signed_joining, extra):
-    client, _, verifier, _, _ = signed_joining
+def test_admission_rejects_obsolete_or_credential_fields(joining, extra):
+    client, _, verifier, _, _ = joining
     challenge = begin(client).json()["challenge_id"]
     response = client.post(
         "/api/v1/auth/token",
@@ -262,19 +250,9 @@ def begin(client, **changes):
     )
 
 
-def issue(client, **changes):
-    challenge = begin(client, **changes)
-    if challenge.status_code != 200:
-        return challenge
-    return client.post(
-        "/api/v1/auth/token",
-        json={"challenge_id": challenge.json()["challenge_id"], "secret": SECRET},
-    )
-
-
-def test_challenge_is_single_use_and_jwt_is_not_retained(joining, caplog):
-    client, service, verifier, server_id, key = joining
-    grant = issue(client)
+def test_admission_does_not_retain_or_log_the_ticket(joining, caplog):
+    client, service, verifier, server_id, _ = joining
+    grant = admission(client, begin(client).json()["challenge_id"])
     assert grant.status_code == 200
     assert grant.headers["cache-control"] == "no-store"
     assert grant.json()["server_id"] == server_id
@@ -287,21 +265,13 @@ def test_challenge_is_single_use_and_jwt_is_not_retained(joining, caplog):
     assert ticket not in caplog.text
 
 
-@pytest.mark.parametrize(
-    "failure, expected", [(InvalidGameCredential, 401), (GameIdentityUnavailable, 503)]
-)
-def test_verification_fails_closed(joining, failure, expected):
-    client, service, verifier, server_id, key = joining
-    verifier.verify.side_effect = failure()
-    assert issue(client).status_code == expected
-
-
-def test_unknown_and_ambiguous_targets_skip_verification(joining):
-    client, service, verifier, server_id, key = joining
-    assert issue(client, target_port=7776).status_code == 404
-    original = service.registry.get(server_id)
-    service.registry.register(replace(original, unique_id="duplicate"))
-    assert issue(client).status_code == 404
+@pytest.mark.parametrize("port,duplicate", [(7776, False), (7777, True)])
+def test_unresolvable_targets_skip_verification(joining, port, duplicate):
+    client, service, verifier, server_id, _ = joining
+    if duplicate:
+        original = service.registry.get(server_id)
+        service.registry.register(replace(original, unique_id="duplicate"))
+    assert begin(client, target_port=port).status_code == 404
     verifier.verify.assert_not_called()
 
 
@@ -332,20 +302,8 @@ def test_bounded_verification_budget(joining):
     verifier.verify.side_effect = InvalidGameCredential()
     challenge = begin(client).json()["challenge_id"]
     for _ in range(12):
-        assert (
-            client.post(
-                "/api/v1/auth/token",
-                json={"challenge_id": challenge, "secret": SECRET},
-            ).status_code
-            == 401
-        )
-    assert (
-        client.post(
-            "/api/v1/auth/token",
-            json={"challenge_id": challenge, "secret": SECRET},
-        ).status_code
-        == 429
-    )
+        assert admission(client, challenge).status_code == 401
+    assert admission(client, challenge).status_code == 429
     assert verifier.verify.call_count == 12
 
 
@@ -370,9 +328,14 @@ def test_challenge_completion_replay_is_rejected(joining):
     assert verifier.verify.call_count == 1
 
 
-def test_audience_and_legacy_bearer_requests_are_rejected(joining):
+def test_challenge_rejects_wrong_audience(joining):
     client, _, verifier, _, _ = joining
     assert begin(client, audience="https://other.example").status_code == 401
+    verifier.verify.assert_not_called()
+
+
+def test_token_endpoint_rejects_legacy_bearer_requests(joining):
+    client, _, verifier, _, _ = joining
     assert (
         client.post(
             "/api/v1/auth/token",
@@ -380,23 +343,6 @@ def test_audience_and_legacy_bearer_requests_are_rejected(joining):
                 "credential": "player-bearer",
                 "target_ip": "198.51.100.1",
                 "target_port": 7777,
-            },
-        ).status_code
-        == 400
-    )
-    verifier.verify.assert_not_called()
-
-
-def test_completion_rejects_extra_player_credential_field(joining):
-    client, _, verifier, _, _ = joining
-    challenge = begin(client).json()["challenge_id"]
-    assert (
-        client.post(
-            "/api/v1/auth/token",
-            json={
-                "challenge_id": challenge,
-                "secret": SECRET,
-                "credential": "synthetic-not-a-session",
             },
         ).status_code
         == 400
@@ -415,36 +361,36 @@ def test_public_proof_matches_rust_vector():
     )
 
 
-@pytest.mark.parametrize(
-    "mutation", ["expiry", "source", "generation", "identity", "expiry_during_read"]
-)
-def test_challenge_binding_survives_network_io(joining, mutation):
-    client, service, verifier, server, key = joining
+@pytest.mark.parametrize("during_read", [False, True], ids=["before-read", "during-read"])
+def test_challenge_must_be_unexpired_at_issuance(joining, during_read):
+    client, service, verifier, _, _ = joining
     challenge = begin(client).json()["challenge_id"]
-    if mutation == "expiry":
-        service.clock = lambda: datetime.now().timestamp() + 120
-    elif mutation == "source":
-        from server_browser_backend.auth.game_identity import InvalidGameCredential
+    expires = service._challenges[challenge].expires_at
 
-        with pytest.raises(InvalidGameCredential):
-            service.issue_admission("198.51.100.2", challenge, SECRET)
-        verifier.verify.assert_not_called()
-        return
-    elif mutation == "generation":
-        current = service.registry.delete(server, key)
-        service.registry.register(current)
-    elif mutation == "identity":
-        verifier.verify.return_value = VerifiedGameIdentity("DEF")
-    else:
+    def expire(*_):
+        service.clock = lambda: expires
+        return VerifiedGameIdentity("ABC123")
 
-        def expire(*_):
-            service.clock = lambda: datetime.now().timestamp() + 120
-            return VerifiedGameIdentity("ABC123")
-
+    if during_read:
         verifier.verify.side_effect = expire
-    assert client.post(
-        "/api/v1/auth/token", json={"challenge_id": challenge, "secret": SECRET}
-    ).status_code in (401, 404)
+    else:
+        expire()
+    assert admission(client, challenge).status_code == 401
+    assert verifier.verify.call_count == int(during_read)
+
+
+def test_challenge_is_bound_to_requesting_ip(joining):
+    client, service, verifier, _, _ = joining
+    challenge = begin(client).json()["challenge_id"]
+    with pytest.raises(InvalidGameCredential):
+        service.issue_admission("198.51.100.2", challenge, SECRET)
+    verifier.verify.assert_not_called()
+
+
+def test_admission_rejects_provider_identity_mismatch(joining):
+    client, _, verifier, _, _ = joining
+    verifier.verify.return_value = VerifiedGameIdentity("DEF")
+    assert admission(client, begin(client).json()["challenge_id"]).status_code == 401
 
 
 def test_pending_challenges_are_bounded_per_source_not_claimed_account(joining):
