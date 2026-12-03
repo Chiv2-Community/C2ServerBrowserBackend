@@ -128,10 +128,20 @@ def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
         if schema.get("enum") and default not in schema["enum"]:
             raise ValueError("Response header default must be an enum member")
     enum_type = reference.rsplit("/", 1)[1] if reference and "enum" in schema else None
+    # Restrict shared symbols to compound PascalCase words: no recasing,
+    # acronym splitting, primitive names, or keyword escaping.
+    if enum_type is not None and (
+        reference != f"#/components/schemas/{enum_type}"
+        or not re.fullmatch(r"(?:[A-Z][a-z]+){2,}", enum_type)
+    ):
+        raise ValueError(f"Unsupported response header enum reference: {reference}")
+    default = schema.get("default")
+    if typ == "number" and default is not None:
+        default = float(default)
     return HeaderField(
         field_name(wire), wire.lower(), typ,
         tuple(schema["enum"]) if "enum" in schema else None,
-        enum_type, schema.get("default"), "default" in schema,
+        enum_type, default, "default" in schema,
     )
 
 

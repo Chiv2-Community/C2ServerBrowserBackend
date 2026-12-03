@@ -27,6 +27,7 @@ def varied_spec():
             "/two": {"post": {"operationId": "two", "responses": {
                 "201": {"headers": {
                     "X-Ratio": {"schema": {"type": "number"}},
+                    "X-Scale": {"schema": {"type": "number", "default": 2}},
                     "ETag": {"schema": {"type": "string"}},
                     "Cache-Control": {"schema": {"type": "string"}},
                     "X-Mode": {"schema": {"type": "string", "enum": ["off", "on, active"], "default": "on, active"}},
@@ -104,6 +105,35 @@ def test_header_ir_is_immutable_and_rendering_preserves_contract():
     assert "pub enum TwoHeadersMode" in rust_source(spec, routes)
 
 
+@pytest.mark.parametrize("emit", [python_source, rust_source])
+def test_unverified_enum_reference_rejected(emit):
+    spec = varied_spec()
+    schemas = spec["components"]["schemas"]
+    schemas["custom_mode"] = schemas.pop("PlayFabValidation")
+    schemas["Alias"]["$ref"] = "#/components/schemas/custom_mode"
+    with pytest.raises(ValueError, match="Unsupported response header enum reference: #/components/schemas/custom_mode"):
+        emit(spec)
+
+
+def test_generated_numeric_wire_boundaries(monkeypatch):
+    module = ModuleType("server_browser_models.numeric_headers")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    exec(python_source(varied_spec()), module.__dict__)
+    for exact in [2**53 + 1, -(2**53 + 1), 2**63 - 1, -(2**63)]:
+        number = module.decode("two", 201, lambda _: [str(exact)]).ratio
+        assert type(number) is float and number == float(exact)
+        assert module.encode(module.TwoHeaders(ratio=exact), 201)["x-ratio"] == str(number)
+        integer = module.decode("one", 400, lambda _: [str(exact)]).count
+        assert type(integer) is int and integer == exact
+        assert module.encode(module.OneHeaders(count=integer), 400)["x-count"] == str(exact)
+    for raw in [[], ["1e400"], ["true"], ["1", "2"]]:
+        parsed = module.decode("two", 201, lambda _: raw)
+        assert parsed.ratio is None
+        assert type(parsed.scale) is float and parsed.scale == 2.0
+    for raw_int in [str(2**63), str(-(2**63) - 1)]:
+        assert module.decode("one", 400, lambda _: [raw_int]).count is None
+
+
 def test_admission_routes_share_no_store_enum():
     from server_browser_models.models import NoStore
     from server_browser_models.response_headers import (
@@ -179,6 +209,19 @@ fn status_and_types() {
     assert_eq!(fallback.retry, Some(true));
     let other = TwoHeaders::from_headers(201, |wire| vec![if wire == "x-ratio" { "1.5" } else { "abc" }.into()]);
     assert_eq!(other.ratio, Some(1.5));
+    for exact in [9_007_199_254_740_993_i64, -9_007_199_254_740_993, i64::MAX, i64::MIN] {
+        let raw = exact.to_string();
+        assert_eq!(TwoHeaders::from_headers(201, |_| vec![&raw]).ratio, Some(exact as f64));
+        assert_eq!(OneHeaders::from_headers(400, |_| vec![&raw]).count, Some(exact));
+    }
+    for raw in [vec![], vec!["1e400"], vec!["true"], vec!["1", "2"]] {
+        let parsed = TwoHeaders::from_headers(201, |_| raw.clone());
+        assert_eq!(parsed.ratio, None);
+        assert_eq!(parsed.scale, Some(2.0));
+    }
+    for raw in ["9223372036854775808", "-9223372036854775809"] {
+        assert_eq!(OneHeaders::from_headers(400, |_| vec![raw]).count, None);
+    }
     assert_eq!(other.etag.as_deref(), Some("abc"));
     assert_eq!(other.mode, Some(TwoHeadersMode::Value1));
     let opaque = TwoHeaders::from_headers(201, |wire| vec![match wire {

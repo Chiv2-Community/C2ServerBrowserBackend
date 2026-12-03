@@ -202,7 +202,10 @@ def encode(headers: ResponseHeaders, status: int, operation_id: str | None = Non
             valid = type(value) is bool
         else:
             try:
-                valid = type(value) in (int, float) and math.isfinite(value)
+                valid = type(value) in (int, float)
+                if valid:
+                    value = float(value)
+                    valid = math.isfinite(value)
             except OverflowError:
                 valid = False
         if not valid or (descriptor.enum is not None and value not in descriptor.enum):
@@ -236,8 +239,8 @@ def decode(operation_id: str, status: int, values: Callable[[str], list[str]]) -
                     if type(parsed) is not int or not -(2**63) <= parsed < 2**63:
                         raise ValueError("Invalid int64 header")
                 else:
-                    parsed = json.loads(text)
-                    if type(parsed) not in (int, float) or not math.isfinite(cast(int | float, parsed)):
+                    parsed = json.loads(text, parse_int=float)
+                    if type(parsed) is not float or not math.isfinite(parsed):
                         raise ValueError("Invalid number header")
                 if descriptor.enum is None or parsed in descriptor.enum:
                     value = parsed
