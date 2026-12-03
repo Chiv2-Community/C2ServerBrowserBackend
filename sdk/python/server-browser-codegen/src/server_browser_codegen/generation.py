@@ -71,16 +71,22 @@ def copy_resources(source: Traversable, destination: Path) -> None:
             target.write_bytes(child.read_bytes())
 
 
+def presence_alternatives(schema: dict) -> list[dict]:
+    alternatives = schema.get("anyOf", [])
+    properties = schema.get("properties", {})
+    if schema.get("type") == "object" and all(
+        set(alternative) == {"required"}
+        and set(alternative["required"]) <= properties.keys()
+        for alternative in alternatives
+    ):
+        return alternatives
+    return []
+
+
 def normalize_presence_anyof(schemas: dict) -> None:
     """Keep required-only alternatives in the wire contract, not as binding unions."""
     for schema in schemas.values():
-        alternatives = schema.get("anyOf", [])
-        properties = schema.get("properties", {})
-        if schema.get("type") == "object" and alternatives and all(
-            set(alternative) == {"required"}
-            and set(alternative["required"]) <= properties.keys()
-            for alternative in alternatives
-        ):
+        if presence_alternatives(schema):
             del schema["anyOf"]
 
 

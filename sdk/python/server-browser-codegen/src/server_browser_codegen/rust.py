@@ -11,7 +11,13 @@ from pathlib import Path
 
 import yaml
 
-from server_browser_codegen.generation import copy_resources, load_contract, normalize_presence_anyof, run_generator
+from server_browser_codegen.generation import (
+    copy_resources,
+    load_contract,
+    normalize_presence_anyof,
+    presence_alternatives,
+    run_generator,
+)
 from server_browser_codegen.headers import metadata, normalize_response_headers, operations, rust_source
 
 
@@ -117,6 +123,44 @@ def normalize_anyof(schemas: dict) -> None:
             ]
 
 
+def normalize_model_validation(schemas: dict) -> None:
+    """Attach Serde validation for the flat presence and hex-array schemas."""
+    for name, schema in schemas.items():
+        properties = schema.get("properties", {})
+        required = schema.get("required", [])
+        alternatives = presence_alternatives(schema)
+        if alternatives:
+            for alternative in alternatives:
+                fields = alternative["required"]
+                if len(fields) != 1 or any(
+                    field in required or properties[field].get("nullable") for field in fields
+                ):
+                    raise ValueError(f"{name}: Rust presence anyOf requires single optional nonnullable fields")
+                properties[fields[0]]["x-rust-presence-field"] = True
+            schema["x-rust-presence-check"] = True
+
+        for field, prop in properties.items():
+            items = prop.get("items", {})
+            if "not" not in items:
+                continue
+            pattern = items["not"].get("pattern")
+            if (
+                prop.get("type") != "array" or prop.get("nullable") or field in required
+                or prop.get("uniqueItems")
+                or set(items) != {"type", "minLength", "maxLength", "not"}
+                or items["type"] != "string" or set(items["not"]) != {"pattern"}
+                or pattern not in ("[^0-9A-F]", "[^0-9A-Fa-f]")
+            ):
+                raise ValueError(f"{name}.{field}: unsupported Rust constrained array items")
+            prop["x-rust-hex-items"] = {
+                "min": items["minLength"],
+                "max": items["maxLength"],
+                "allow-lowercase": pattern == "[^0-9A-Fa-f]",
+            }
+
+    normalize_presence_anyof(schemas)
+
+
 def generated_files(directory: Path) -> set[Path]:
     return {
         path.relative_to(directory) for path in (directory / "src").rglob("*.rs")
@@ -143,7 +187,7 @@ def generate(root: Path, check: bool = False) -> None:
     _, spec = load_contract(root)
     validate_capabilities(spec)
     routes = metadata(spec)
-    normalize_presence_anyof(spec["components"]["schemas"])
+    normalize_model_validation(spec["components"]["schemas"])
     normalize_anyof(spec["components"]["schemas"])
     normalize_text_responses(spec)
     normalize_response_headers(spec, routes)
