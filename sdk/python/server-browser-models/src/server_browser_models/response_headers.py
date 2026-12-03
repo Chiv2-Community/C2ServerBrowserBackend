@@ -1,10 +1,11 @@
 """Generated HTTP metadata; not JSON body models."""
+import builtins as _builtins
 from dataclasses import dataclass
 from enum import Enum
 import json
 import math
 from typing import Callable, ClassVar, Literal, cast
-from . import models
+from . import models as _models
 
 
 class ResponseHeaders:
@@ -31,144 +32,144 @@ class _RouteHeaders:
 @dataclass(frozen=True)
 class JwksHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'jwks'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
-    cache_control: models.NoStore | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
+    cache_control: _models.NoStore | None = None
 
 
 @dataclass(frozen=True)
 class IssueGameAdmissionHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'issue_game_admission'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
-    cache_control: models.NoStore | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
+    cache_control: _models.NoStore | None = None
 
 
 @dataclass(frozen=True)
 class BeginGameJoinChallengeHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'begin_game_join_challenge'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
-    cache_control: models.NoStore | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
+    cache_control: _models.NoStore | None = None
 
 
 @dataclass(frozen=True)
 class SendSwaggerHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'send_swagger'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class GetServersHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'get_servers'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class RegisterHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'register'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class UpdateHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'update'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class DeleteServerHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'delete_server'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class HeartbeatHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'heartbeat'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class CheckBannedHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'check_banned'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class GetBanListHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'get_ban_list'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class AddToBanListHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'add_to_ban_list'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class RemoveFromBanListHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'remove_from_ban_list'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class GetVerifiedListHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'get_verified_list'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class AddToVerifiedListHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'add_to_verified_list'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class RemoveFromVerifiedListHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'remove_from_verified_list'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class TbioGetServersHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'tbio_get_servers'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class GetMotdHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'get_motd'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class PlayfabClientMatchmakeHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'playfab_client_matchmake'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 @dataclass(frozen=True)
 class FrameworkResponseHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'framework_response'
-    play_fab_validation: models.PlayFabValidation | None = None
-    access_control_expose_headers: models.PolicyExposure | None = None
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
 
 
 __all__ = ['JwksHeaders', 'IssueGameAdmissionHeaders', 'BeginGameJoinChallengeHeaders', 'SendSwaggerHeaders', 'GetServersHeaders', 'RegisterHeaders', 'UpdateHeaders', 'DeleteServerHeaders', 'HeartbeatHeaders', 'CheckBannedHeaders', 'GetBanListHeaders', 'AddToBanListHeaders', 'RemoveFromBanListHeaders', 'GetVerifiedListHeaders', 'AddToVerifiedListHeaders', 'RemoveFromVerifiedListHeaders', 'TbioGetServersHeaders', 'GetMotdHeaders', 'PlayfabClientMatchmakeHeaders', 'FrameworkResponseHeaders']
@@ -250,106 +251,106 @@ def decode(operation_id: str, status: int, values: Callable[[str], list[str]]) -
 
 _ROUTES: dict[str, _RouteHeaders] = {
     'jwks': _RouteHeaders(JwksHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
-        'cache_control': _HeaderField('cache-control', 'string', ('no-store',), models.NoStore, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
+        'cache_control': _HeaderField('cache-control', 'string', ('no-store',), _models.NoStore, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers', 'cache_control')}),
     'issue_game_admission': _RouteHeaders(IssueGameAdmissionHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
-        'cache_control': _HeaderField('cache-control', 'string', ('no-store',), models.NoStore, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
+        'cache_control': _HeaderField('cache-control', 'string', ('no-store',), _models.NoStore, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers', 'cache_control')}),
     'begin_game_join_challenge': _RouteHeaders(BeginGameJoinChallengeHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
-        'cache_control': _HeaderField('cache-control', 'string', ('no-store',), models.NoStore, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
+        'cache_control': _HeaderField('cache-control', 'string', ('no-store',), _models.NoStore, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers', 'cache_control')}),
     'send_swagger': _RouteHeaders(SendSwaggerHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'get_servers': _RouteHeaders(GetServersHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'register': _RouteHeaders(RegisterHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '400': ('play_fab_validation', 'access_control_expose_headers'), '429': ('play_fab_validation', 'access_control_expose_headers'), '201': ('play_fab_validation', 'access_control_expose_headers')}),
     'update': _RouteHeaders(UpdateHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'401': ('play_fab_validation', 'access_control_expose_headers'), 'default': ('play_fab_validation', 'access_control_expose_headers'), '400': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '404': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'delete_server': _RouteHeaders(DeleteServerHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '400': ('play_fab_validation', 'access_control_expose_headers'), '404': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'heartbeat': _RouteHeaders(HeartbeatHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'401': ('play_fab_validation', 'access_control_expose_headers'), 'default': ('play_fab_validation', 'access_control_expose_headers'), '400': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '404': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'check_banned': _RouteHeaders(CheckBannedHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'get_ban_list': _RouteHeaders(GetBanListHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'add_to_ban_list': _RouteHeaders(AddToBanListHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '400': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'remove_from_ban_list': _RouteHeaders(RemoveFromBanListHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'400': ('play_fab_validation', 'access_control_expose_headers'), 'default': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'get_verified_list': _RouteHeaders(GetVerifiedListHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'add_to_verified_list': _RouteHeaders(AddToVerifiedListHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '400': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'remove_from_verified_list': _RouteHeaders(RemoveFromVerifiedListHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'400': ('play_fab_validation', 'access_control_expose_headers'), 'default': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'tbio_get_servers': _RouteHeaders(TbioGetServersHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'get_motd': _RouteHeaders(GetMotdHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'playfab_client_matchmake': _RouteHeaders(PlayfabClientMatchmakeHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '400': ('play_fab_validation', 'access_control_expose_headers'), '404': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'framework_response': _RouteHeaders(FrameworkResponseHeaders, {
-        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), models.PlayFabValidation, 'enabled'),
-        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), models.PolicyExposure, None),
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers')}),
 }

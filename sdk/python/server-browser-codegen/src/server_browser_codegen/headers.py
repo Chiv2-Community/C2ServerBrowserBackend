@@ -83,7 +83,7 @@ def field_name(wire: str) -> str:
     stem = wire[2:] if wire.lower().startswith("x-") else wire
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", stem)
     name = name.replace("-", "_").lower()
-    if (not name.isascii() or not name.isidentifier() or keyword.iskeyword(name)
+    if (not re.fullmatch(r"[a-z][a-z0-9_]*", name) or keyword.iskeyword(name)
             or name in RUST_RESERVED or name == "operation_id"):
         raise ValueError(f"Unsupported response header field: {wire}")
     return name
@@ -123,6 +123,8 @@ def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
         }[typ]
         if not valid:
             raise ValueError("Response header default has the wrong type")
+        if typ == "number" and type(default) is int and abs(default) > 2**53:
+            raise ValueError("Response header number default exceeds the exact integer range")
         if schema.get("enum") and default not in schema["enum"]:
             raise ValueError("Response header default must be an enum member")
     enum_type = reference.rsplit("/", 1)[1] if reference and "enum" in schema else None
@@ -135,7 +137,16 @@ def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
 
 def metadata(spec: dict) -> tuple[RouteHeaders, ...]:
     result = []
-    type_names = {"ResponseHeaders", *spec.get("components", {}).get("schemas", {})}
+    type_names = {"responseheaders"}
+    for model in spec.get("components", {}).get("schemas", {}):
+        # Both model generators recase names. Bound the alphabet so removing
+        # underscores and case covers their word-boundary transformations.
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", model):
+            raise ValueError(f"Unsupported response header model name: {model}")
+        key = model.replace("_", "").lower()
+        if key == "responseheaders":
+            raise ValueError(f"Duplicate response header type: {model}")
+        type_names.add(key)
     route_operations = [operation for _, operation in operations(spec)]
     route_operations.append({"operationId": "framework_response", "responses": {
         "default": {"headers": spec.get("x-framework-response-headers", {})},
@@ -163,12 +174,15 @@ def metadata(spec: dict) -> tuple[RouteHeaders, ...]:
                 fields[field] = definition
                 members.append(field)
             responses[status] = tuple(members)
-        name = camel(operation["operationId"]) + "Headers"
+        op = operation["operationId"]
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", op) or keyword.iskeyword(op) or op in RUST_RESERVED:
+            raise ValueError(f"Unsupported response header operation ID: {op}")
+        name = camel(op) + "Headers"
         for generated in [name, *(name + camel(f.name) for f in fields.values()
                                   if f.enum is not None and f.enum_type is None)]:
-            if generated in type_names:
+            if generated.lower() in type_names:
                 raise ValueError(f"Duplicate response header type: {generated}")
-            type_names.add(generated)
+            type_names.add(generated.lower())
         result.append(RouteHeaders(
             operation["operationId"], name,
             tuple(fields.values()), tuple(responses.items()),
@@ -186,11 +200,13 @@ def python_source(spec: dict, routes: Sequence[RouteHeaders] | None = None) -> s
         for item in route.fields:
             typ = {"string": "str", "integer": "int", "number": "float", "boolean": "bool"}[item.kind]
             if item.enum_type:
-                typ = "models." + item.enum_type
+                typ = "_models." + item.enum_type
             elif item.enum is not None:
                 typ = "Literal[" + ", ".join(repr(v) for v in item.enum) + "]"
+            else:
+                typ = "_builtins." + typ
             fields.append(render("models/header_field.template", name=item.name, type=typ))
-            enum = "models." + item.enum_type if item.enum_type else "None"
+            enum = "_models." + item.enum_type if item.enum_type else "None"
             runtime_fields.append(render(
                 "models/header_descriptor.template", name=repr(item.name), wire=repr(item.wire),
                 kind=repr(item.kind), enum=repr(item.enum), enum_type=enum, default=repr(item.default),

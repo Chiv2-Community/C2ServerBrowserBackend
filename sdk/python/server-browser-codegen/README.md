@@ -72,7 +72,13 @@ Rust success aliases use `apis::ApiResponse<B, H>` without changing their fields
 Header decoder callbacks return borrowed `Vec<&str>`; duplicate and invalid
 values remain fail-closed. String/enum decoding uses Serde's string deserializer.
 Numeric/boolean values and schema defaults still use JSON parsing.
+Integer defaults for `number` headers must be in `[-2**53, 2**53]`, the
+contiguous range of exactly representable binary64 integers.
 Admission success headers share the `NoStore` enum (`no-store` on the wire).
+
+Operation IDs and normalized field names use `[a-z][a-z0-9_]*` and exclude
+language keywords. Schema names use `[A-Za-z][A-Za-z0-9_]*`; header type
+names must stay distinct from model exports ignoring case and underscores.
 
 The standalone Rust header test copies `tests/fixtures/headers/Cargo.toml` and
 `Cargo.lock` into scratch storage and runs `cargo test --locked`. Cold caches

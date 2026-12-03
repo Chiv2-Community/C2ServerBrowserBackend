@@ -251,6 +251,7 @@ def test_clients_expose_precise_route_header_types():
     {"type": "boolean", "default": "false"},
     *({"type": "number", "default": value} for value in (
         float("nan"), float("inf"), float("-inf"), 10**400, int(sys.float_info.max) + 1, True,
+        2**53 + 1, -(2**53 + 1),
     )),
     {"type": "string", "enum": []},
     {"type": "string", "enum": ["café"]},
@@ -298,6 +299,21 @@ def test_inline_enum_cannot_shadow_another_exported_type():
     spec = varied_spec()
     spec["components"]["schemas"]["TwoHeadersMode"] = {"type": "object"}
     with pytest.raises(ValueError, match="Duplicate response header type: TwoHeadersMode"):
+        metadata(spec)
+
+
+def test_model_and_route_collide_after_model_name_conversion():
+    spec = varied_spec()
+    spec["paths"]["/one"]["get"]["operationId"] = "get_servers"
+    spec["components"]["schemas"]["get_servers_headers"] = {"type": "object"}
+    with pytest.raises(ValueError, match="Duplicate response header type: GetServersHeaders"):
+        metadata(spec)
+
+
+def test_unsupported_operation_identifier_fails_before_generation():
+    spec = varied_spec()
+    spec["paths"]["/one"]["get"]["operationId"] = "get-servers"
+    with pytest.raises(ValueError, match="Unsupported response header operation ID: get-servers"):
         metadata(spec)
 
 
