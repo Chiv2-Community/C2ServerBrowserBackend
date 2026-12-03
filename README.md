@@ -12,7 +12,8 @@ their generation and release artifacts; consumers pin SDK versions or commits.
 The preferred method for running this server is via docker.
 
 First [approve a verifier session with a terminal QR code](docs/verifier-sessions.md).
-The server fails startup without a session unless `--no-playfab-validation` is passed.
+`--admission-mode verified` is the default and requires a verifier session.
+`self-signed` signs self-claimed identities for isolated tests; `disabled` turns off issuance.
 
 ```
 HOST_CONFIG_DIR=$(pwd)/config
@@ -52,7 +53,7 @@ The server can be configured using environment variables:
   fields in `/api/v1/servers` for diagnostics; omitted by default.
 
 `--game-join-audience URL` sets the canonical public backend URL and is required
-unless `--no-playfab-validation` disables game admission. For example:
+unless `--admission-mode disabled` turns off game admission. For example:
 `./run-in-docker.sh -k secret -- --game-join-audience https://browser.example`
 (PowerShell: `.\run-in-docker.ps1 -AdminKey secret -GameJoinAudience https://browser.example`).
 Other container

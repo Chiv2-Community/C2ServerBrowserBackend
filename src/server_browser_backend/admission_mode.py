@@ -1,11 +1,11 @@
 """Internal admission modes shared by CLI and worker composition."""
 
-from enum import Enum
+from enum import StrEnum
 
 
-class AdmissionMode(Enum):
+class AdmissionMode(StrEnum):
     VERIFIED = "verified"
-    SELF_CLAIMED = "self_claimed"
+    SELF_SIGNED = "self-signed"
     DISABLED = "disabled"
 
     @classmethod
@@ -14,4 +14,4 @@ class AdmissionMode(Enum):
             raise ValueError("Conflicting admission modes")
         if no_playfab_validation:
             return cls.DISABLED
-        return cls.SELF_CLAIMED if no_playfab_verify else cls.VERIFIED
+        return cls.SELF_SIGNED if no_playfab_verify else cls.VERIFIED

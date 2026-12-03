@@ -36,8 +36,9 @@ def test_real_entrypoint_exits_without_a_session(tmp_path):
     "mode,factory",
     [
         ([], "create_default_app"),
-        (["--no-playfab-validation"], "create_unvalidated_app"),
-        (["--no-playfab-verify"], "create_offline_admission_app"),
+        (["--admission-mode", "verified"], "create_default_app"),
+        (["--admission-mode", "disabled"], "create_unvalidated_app"),
+        (["--admission-mode", "self-signed"], "create_offline_admission_app"),
     ],
 )
 def test_entrypoint_passes_environment_and_extra_arguments_to_uvicorn(
@@ -106,7 +107,7 @@ def test_entrypoint_passes_environment_and_extra_arguments_to_uvicorn(
     ]
 
 
-@pytest.mark.parametrize("mode", [[], ["--no-playfab-verify"]])
+@pytest.mark.parametrize("mode", [[], ["--admission-mode", "self-signed"]])
 def test_audience_environment_does_not_replace_required_flag(mode):
     result = subprocess.run(
         [sys.executable, "-m", "server_browser_backend", *mode],
@@ -118,14 +119,13 @@ def test_audience_environment_does_not_replace_required_flag(mode):
     assert result.returncode == 2
 
 
-def test_admission_flags_remain_mutually_exclusive():
+def test_unknown_admission_mode_is_rejected():
     result = subprocess.run(
         [sys.executable, "-m", "server_browser_backend",
-         "--no-playfab-validation", "--no-playfab-verify"],
+         "--admission-mode", "unknown", "--game-join-audience", "https://browser.example"],
         capture_output=True, text=True, timeout=10,
     )
     assert result.returncode == 2
-    assert "not allowed with argument" in result.stderr
 
 
 def test_disabled_admission_needs_no_audience(tmp_path):
@@ -133,7 +133,7 @@ def test_disabled_admission_needs_no_audience(tmp_path):
     executable.write_text('#!/bin/sh\nprintf "%s" "$GAME_JOIN_AUDIENCE"\n')
     executable.chmod(0o755)
     result = subprocess.run(
-        [sys.executable, "-m", "server_browser_backend", "--no-playfab-validation"],
+        [sys.executable, "-m", "server_browser_backend", "--admission-mode", "disabled"],
         env={
             **os.environ,
             "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],

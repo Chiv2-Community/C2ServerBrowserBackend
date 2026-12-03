@@ -5,7 +5,8 @@
     [Parameter(Mandatory=$false)]
     [string]$AdminKey = $env:ADMIN_KEY,
 
-    [switch]$NoPlayfabValidation,
+    [ValidateSet("verified", "self-signed", "disabled")]
+    [string]$AdmissionMode = "verified",
 
     [string]$GameJoinAudience
 )
@@ -32,12 +33,9 @@ if (-not (Test-Path $HOST_CONFIG_DIR)) {
     New-Item -ItemType Directory -Force -Path $HOST_CONFIG_DIR | Out-Null
 }
 
-$ServerArguments = @()
+$ServerArguments = @("--admission-mode", $AdmissionMode.ToLowerInvariant())
 if ($GameJoinAudience) {
     $ServerArguments += @("--game-join-audience", $GameJoinAudience)
-}
-if ($NoPlayfabValidation) {
-    $ServerArguments += "--no-playfab-validation"
 }
 
 docker run `

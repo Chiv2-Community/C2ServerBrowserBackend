@@ -83,7 +83,7 @@ def _configured_verifier_session() -> str | ManagedVerifierSession:
     except SessionUnavailable:
         raise ValueError(
             "No verifier session available. Run server-browser-login with STEAM_SESSION_FILE "
-            "or pass --no-playfab-validation."
+            "or pass --admission-mode disabled."
         ) from None
 
 
@@ -173,4 +173,4 @@ def create_unvalidated_app() -> Application:
 
 def create_offline_admission_app() -> Application:
     logger.warning("Offline admission: PlayFab account IDs are self-claimed")
-    return _create_app(AdmissionMode.SELF_CLAIMED)
+    return _create_app(AdmissionMode.SELF_SIGNED)

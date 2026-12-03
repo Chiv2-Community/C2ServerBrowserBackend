@@ -76,11 +76,11 @@ Opaque issuance/redemption endpoints have been deleted. Hosts do not call
 the backend to redeem signed admissions.
 # Isolated tests without PlayFab
 
-Start the backend with `--no-playfab-verify --game-join-audience URL` using its
+Start the backend with `--admission-mode self-signed --game-join-audience URL` using its
 issuer URL. It signs admissions for **self-claimed** account IDs. Use an isolated
 issuer and hosts; never configure public hosts to trust this issuer. Challenge
 binding, signing, expiry, and host replay checks still apply. No verifier session
-or QR login is needed. `--no-playfab-validation` instead disables issuance.
+or QR login is needed. `--admission-mode disabled` disables issuance.
 
 Responses advertise `X-PlayFab-Validation: enabled|disabled`. The Rust SDK uses
 the successful challenge response for that join only. Only a single `disabled`

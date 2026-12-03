@@ -8,23 +8,19 @@ from server_browser_backend.admission_mode import AdmissionMode
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the server-browser backend.")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--no-playfab-validation",
-        action="store_true",
-        help="Disable PlayFab-backed game admission; no verifier session is required.",
+    parser.add_argument(
+        "--admission-mode", type=AdmissionMode, choices=list(AdmissionMode),
+        default=AdmissionMode.VERIFIED,
+        help="Verify PlayFab account control (default), sign self-claimed identities "
+             "for isolated tests (self-signed), or disable admission issuance (disabled).",
     )
-    mode.add_argument("--no-playfab-verify", action="store_true",
-                      help="Issue signed admissions for self-claimed accounts (isolated testing only).")
     parser.add_argument(
         "--game-join-audience",
         metavar="URL",
         help="Canonical public backend URL used as the admission issuer (required unless admission is disabled).",
     )
     args, extra = parser.parse_known_args()
-    admission_mode = AdmissionMode.from_flags(
-        no_playfab_validation=args.no_playfab_validation, no_playfab_verify=args.no_playfab_verify,
-    )
+    admission_mode = args.admission_mode
     if admission_mode is not AdmissionMode.DISABLED and not args.game_join_audience:
         parser.error("admission issuance requires --game-join-audience URL")
     # Pass CLI configuration to Uvicorn's worker factories, replacing inherited values.
@@ -38,11 +34,11 @@ def main() -> None:
             parser.exit(
                 1,
                 "Verifier session unavailable. Run server-browser-login using STEAM_SESSION_FILE "
-                "or pass --no-playfab-validation.\n",
+                "or pass --admission-mode disabled.\n",
             )
     factory = {
         AdmissionMode.VERIFIED: "create_default_app",
-        AdmissionMode.SELF_CLAIMED: "create_offline_admission_app",
+        AdmissionMode.SELF_SIGNED: "create_offline_admission_app",
         AdmissionMode.DISABLED: "create_unvalidated_app",
     }[admission_mode]
     os.execvp(

@@ -60,7 +60,7 @@ or renewal. Re-run the QR command if Steam revokes the refresh token.
 To run only the server browser without PlayFab-backed game admission:
 
 ```sh
-./run.sh --no-playfab-validation
+./run.sh --admission-mode disabled
 ```
 
 This explicitly disables game admission. It does not issue admission proofs for
