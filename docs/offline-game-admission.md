@@ -74,10 +74,17 @@ still need an appropriate operational privacy policy.
 
 Opaque issuance/redemption endpoints have been deleted. Hosts do not call
 the backend to redeem signed admissions.
-# Isolated tests without PlayFab
 
-Start the backend with `--admission-mode self-signed --game-join-audience URL` using its
-issuer URL. It signs admissions for **self-claimed** account IDs. Use an isolated
+## Isolated tests without PlayFab
+
+For a local backend using the default port:
+
+```sh
+./run.sh --admission-mode self-signed --game-join-audience http://127.0.0.1:8080
+```
+
+Use the same issuer URL in the test client and host. The backend signs admissions
+for **self-claimed** account IDs. Use an isolated
 issuer and hosts; never configure public hosts to trust this issuer. Challenge
 binding, signing, expiry, and host replay checks still apply. No verifier session
 or QR login is needed. `--admission-mode disabled` disables issuance.

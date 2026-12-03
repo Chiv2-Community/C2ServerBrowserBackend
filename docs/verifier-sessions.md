@@ -1,6 +1,7 @@
 # Verifier sessions
 
-The backend requires its own PlayFab verifier session by default. Joining players
+Only `--admission-mode verified` (the default) requires the backend to have its
+own PlayFab verifier session. Joining players
 never supply this session. Use a dedicated Steam account already linked to
 Chivalry 2's PlayFab title; bootstrap never creates or links accounts.
 
@@ -98,7 +99,8 @@ Existing alternatives remain available, but must not be combined with an explici
   `GAME_JOIN_VERIFIER_PLAYFAB_ID`: legacy private raw-token file.
 
 Managed alternatives acquire a session during startup; acquisition failure stops
-startup. All admission-issuing modes require `--game-join-audience URL`.
+startup in verified mode. For admission tests without credentials, use
+[self-signed mode](offline-game-admission.md#isolated-tests-without-playfab).
 
 The audited steamio fork is pinned in `pyproject.toml` and `uv.lock`. PlayFab
 ticket adaptation remains in the backend; library serialization is unchanged.
