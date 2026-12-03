@@ -14,10 +14,10 @@ class Client(ClientTransport):
     def jwks(self) -> ClientResponse[JwksResponse | StatusResponse, JwksHeaders]:
         return self._request("jwks", parameters={ })
 
-    def issue_game_admission(self, *, game_admission_request: GameAdmissionRequest) -> ClientResponse[GameAdmissionResponse | StatusResponse, IssueGameAdmissionHeaders]:
+    def issue_game_admission(self, *, game_admission_request: GameAdmissionRequest) -> ClientResponse[StatusResponse | GameAdmissionResponse | StatusResponse, IssueGameAdmissionHeaders]:
         return self._request("issue_game_admission", parameters={ }, body=game_admission_request)
 
-    def begin_game_join_challenge(self, *, game_join_challenge_request: GameJoinChallengeRequest) -> ClientResponse[GameJoinChallengeResponse | StatusResponse, BeginGameJoinChallengeHeaders]:
+    def begin_game_join_challenge(self, *, game_join_challenge_request: GameJoinChallengeRequest) -> ClientResponse[StatusResponse | GameJoinChallengeResponse | StatusResponse, BeginGameJoinChallengeHeaders]:
         return self._request("begin_game_join_challenge", parameters={ }, body=game_join_challenge_request)
 
     def send_swagger(self) -> ClientResponse[str | StatusResponse, SendSwaggerHeaders]:
@@ -44,11 +44,11 @@ class Client(ClientTransport):
     def get_ban_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET) -> ClientResponse[StatusResponse | BanListResponse | StatusResponse, GetBanListHeaders]:
         return self._request("get_ban_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, })
 
-    def add_to_ban_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET, ip_list_request: IpListRequest) -> ClientResponse[StatusResponse | StatusResponse | BanListResponse | StatusResponse, AddToBanListHeaders]:
-        return self._request("add_to_ban_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, }, body=ip_list_request)
+    def add_to_ban_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET, ban_list_request: BanListRequest) -> ClientResponse[StatusResponse | StatusResponse | BanListResponse | StatusResponse, AddToBanListHeaders]:
+        return self._request("add_to_ban_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, }, body=ban_list_request)
 
-    def remove_from_ban_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET, ip_list_request: IpListRequest) -> ClientResponse[StatusResponse | StatusResponse | BanListResponse | StatusResponse, RemoveFromBanListHeaders]:
-        return self._request("remove_from_ban_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, }, body=ip_list_request)
+    def remove_from_ban_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET, ban_list_request: BanListRequest) -> ClientResponse[StatusResponse | StatusResponse | BanListResponse | StatusResponse, RemoveFromBanListHeaders]:
+        return self._request("remove_from_ban_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, }, body=ban_list_request)
 
     def get_verified_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET) -> ClientResponse[StatusResponse | VerifiedListResponse | StatusResponse, GetVerifiedListHeaders]:
         return self._request("get_verified_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, })
@@ -75,10 +75,10 @@ class AsyncClient(AsyncClientTransport):
     async def jwks(self) -> ClientResponse[JwksResponse | StatusResponse, JwksHeaders]:
         return await self._request("jwks", parameters={ })
 
-    async def issue_game_admission(self, *, game_admission_request: GameAdmissionRequest) -> ClientResponse[GameAdmissionResponse | StatusResponse, IssueGameAdmissionHeaders]:
+    async def issue_game_admission(self, *, game_admission_request: GameAdmissionRequest) -> ClientResponse[StatusResponse | GameAdmissionResponse | StatusResponse, IssueGameAdmissionHeaders]:
         return await self._request("issue_game_admission", parameters={ }, body=game_admission_request)
 
-    async def begin_game_join_challenge(self, *, game_join_challenge_request: GameJoinChallengeRequest) -> ClientResponse[GameJoinChallengeResponse | StatusResponse, BeginGameJoinChallengeHeaders]:
+    async def begin_game_join_challenge(self, *, game_join_challenge_request: GameJoinChallengeRequest) -> ClientResponse[StatusResponse | GameJoinChallengeResponse | StatusResponse, BeginGameJoinChallengeHeaders]:
         return await self._request("begin_game_join_challenge", parameters={ }, body=game_join_challenge_request)
 
     async def send_swagger(self) -> ClientResponse[str | StatusResponse, SendSwaggerHeaders]:
@@ -105,11 +105,11 @@ class AsyncClient(AsyncClientTransport):
     async def get_ban_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET) -> ClientResponse[StatusResponse | BanListResponse | StatusResponse, GetBanListHeaders]:
         return await self._request("get_ban_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, })
 
-    async def add_to_ban_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET, ip_list_request: IpListRequest) -> ClientResponse[StatusResponse | StatusResponse | BanListResponse | StatusResponse, AddToBanListHeaders]:
-        return await self._request("add_to_ban_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, }, body=ip_list_request)
+    async def add_to_ban_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET, ban_list_request: BanListRequest) -> ClientResponse[StatusResponse | StatusResponse | BanListResponse | StatusResponse, AddToBanListHeaders]:
+        return await self._request("add_to_ban_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, }, body=ban_list_request)
 
-    async def remove_from_ban_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET, ip_list_request: IpListRequest) -> ClientResponse[StatusResponse | StatusResponse | BanListResponse | StatusResponse, RemoveFromBanListHeaders]:
-        return await self._request("remove_from_ban_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, }, body=ip_list_request)
+    async def remove_from_ban_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET, ban_list_request: BanListRequest) -> ClientResponse[StatusResponse | StatusResponse | BanListResponse | StatusResponse, RemoveFromBanListHeaders]:
+        return await self._request("remove_from_ban_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, }, body=ban_list_request)
 
     async def get_verified_list(self, *, x_chiv2_server_browser_admin_key: str | Unset = UNSET) -> ClientResponse[StatusResponse | VerifiedListResponse | StatusResponse, GetVerifiedListHeaders]:
         return await self._request("get_verified_list", parameters={ "X-CHIV2-SERVER-BROWSER-ADMIN-KEY": x_chiv2_server_browser_admin_key, })

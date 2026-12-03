@@ -12,7 +12,8 @@ from starlette.requests import ClientDisconnect
 from starlette.types import Message
 from openapi_schema_validator import OAS30Validator
 from server_browser_models.runtime import (
-    DictKeyError, DictTypeError, SchemaValidationError, contract, operation, parse_ip_address, to_wire,
+    DictKeyError, DictTypeError, SchemaValidationError, WireModel, contract, operation, parse_ip_address,
+    to_wire, validate_model_schema,
 )
 from server_browser_server.runtime import ApiResponse
 from server_browser_models.response_headers import FrameworkResponseHeaders, encode
@@ -148,8 +149,29 @@ def apply_framework_headers(message: Message, headers: FrameworkResponseHeaders)
                               if name.lower() not in encoded] + list(encoded.items())
 
 
+def encode_json_response(body: Any, status: int, operation_id: str | None) -> Any:
+    if operation_id is not None:
+        responses = operation(operation_id)[2]["responses"]
+        declaration = responses.get(str(status), responses.get("default", {}))
+        schema = declaration.get("content", {}).get("application/json", {}).get("schema", {})
+        if schema.get("$ref") == "#/components/schemas/BanListResponse":
+            # Preserve legacy omission without hiding explicit null.
+            value = (
+                body.model_dump(mode="json", by_alias=True, exclude_unset=True)
+                if isinstance(body, WireModel) else to_wire(body)
+            )
+            try:
+                validate_model_schema("BanListResponse", value)
+            except SchemaValidationError as error:
+                # Response failures must not reach the request-validation handler.
+                raise RuntimeError(f"Invalid BanListResponse for {operation_id}") from error
+            return value
+    return to_wire(body)
+
+
 def render_response(result: ApiResponse[Any], operation_id: str | None = None) -> Response:
     headers = encode(result.headers, result.status, operation_id) if result.headers is not None else None
     if result.content_type != "application/json":
         return Response(result.body, status_code=result.status, media_type=result.content_type, headers=headers)
-    return JSONResponse(to_wire(result.body), status_code=result.status, headers=headers)
+    body = encode_json_response(result.body, result.status, operation_id)
+    return JSONResponse(body, status_code=result.status, headers=headers)

@@ -24,7 +24,7 @@ def test_non_ascii_request_key_is_rejected_without_an_exception():
 def test_untrusted_peer_cannot_bypass_bans_with_forwarded_headers(
     app, browser, admin_key
 ):
-    browser.ban_list.add(admin_key, "192.0.2.20")
+    browser.ban_list.ips.add(admin_key, "192.0.2.20")
     with TestClient(app, client=("192.0.2.20", 1234)) as client:
         response = client.get(
             "/api/v1/servers", headers={"X-Forwarded-For": "127.0.0.1"}
@@ -38,7 +38,7 @@ def test_untrusted_peer_cannot_bypass_bans_with_forwarded_headers(
 def test_mapped_source_addresses_do_not_bypass_ipv4_bans(
     app, browser, admin_key, peer, forwarded
 ):
-    browser.ban_list.add(admin_key, "192.0.2.20")
+    browser.ban_list.ips.add(admin_key, "192.0.2.20")
     headers = {} if forwarded is None else {"X-Forwarded-For": forwarded}
     with TestClient(app, client=(peer, 1234)) as client:
         assert client.get("/api/v1/servers", headers=headers).status_code == 403
@@ -87,7 +87,7 @@ def test_proxy_trust_is_explicitly_configurable(
     app_factory, admin_key, trusted, expected
 ):
     app = app_factory(trusted_proxies=trusted)
-    app.browser_api.ban_list.add(admin_key, "192.0.2.20")
+    app.browser_api.ban_list.ips.add(admin_key, "192.0.2.20")
     with TestClient(app, client=("192.0.2.20", 1234)) as client:
         response = client.get(
             "/api/v1/servers", headers={"X-Forwarded-For": "198.51.100.1"}

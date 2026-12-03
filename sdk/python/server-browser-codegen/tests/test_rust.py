@@ -73,6 +73,33 @@ def test_anyof_orders_by_inherited_required_fields():
     ]
 
 
+@pytest.mark.parametrize("pattern,allow_lowercase", [
+    ("[^0-9A-F]", False),
+    ("[^0-9A-Fa-f]", True),
+])
+def test_flat_model_validation_metadata_follows_schema(pattern, allow_lowercase):
+    schema = {
+        "type": "object",
+        "anyOf": [{"required": ["ids"]}, {"required": ["ips"]}],
+        "properties": {
+            "ids": {"type": "array", "items": {
+                "type": "string", "minLength": 2, "maxLength": 32,
+                "not": {"pattern": pattern},
+            }},
+            "ips": {"type": "array", "items": {"type": "string"}},
+        },
+    }
+    rust.normalize_model_validation({"Example": schema})
+    assert "anyOf" not in schema
+    assert schema["x-rust-presence-check"]
+    for prop in schema["properties"].values():
+        assert prop["x-rust-presence-field"]
+    assert schema["properties"]["ids"]["x-rust-hex-items"] == {
+        "min": 2, "max": 32, "allow-lowercase": allow_lowercase,
+    }
+    assert "x-rust-hex-items" not in schema["properties"]["ips"]
+
+
 def test_rust_sync_detects_missing_edited_extra_sources_without_touching_tests(
     tmp_path,
 ):

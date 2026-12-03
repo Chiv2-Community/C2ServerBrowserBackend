@@ -12,16 +12,103 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub struct BanListResponse {
-    #[serde(rename = "banned_ips")]
     pub banned_ips: Vec<String>,
+    /// Banned `PlayFab` IDs in uppercase. Older servers may omit this field.
+    pub banned_playfab_ids: Option<Vec<String>>,
+}
+
+// Remote derive keeps the wire layout private and serializes without cloning.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "BanListResponse", rename = "BanListResponse")]
+struct Wire {
+    #[serde(rename = "banned_ips")]
+    banned_ips: Vec<String>,
+    #[serde(
+        rename = "banned_playfab_ids",
+        skip_serializing_if = "Option::is_none",
+        default,
+        with = "hex_items_banned_playfab_ids"
+    )]
+    banned_playfab_ids: Option<Vec<String>>,
+}
+
+impl Serialize for BanListResponse {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Wire::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for BanListResponse {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for ObjectVisitor {
+            type Value = BanListResponse;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str(concat!("a ", stringify!(BanListResponse), " object"))
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let deserializer = serde::de::value::MapAccessDeserializer::new(map);
+                Wire::deserialize(deserializer)
+            }
+        }
+
+        // Struct derives also accept sequences; this visitor accepts only maps.
+        deserializer.deserialize_map(ObjectVisitor)
+    }
+}
+
+mod hex_items_banned_playfab_ids {
+    use serde::{Deserializer, Serializer};
+    use serde_with::rust::unwrap_or_skip;
+
+    fn validate(values: &[String]) -> Result<(), &'static str> {
+        if values.iter().all(|value| {
+            (1..=64).contains(&value.len())
+                && value
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'A'..=b'F'))
+        }) {
+            Ok(())
+        } else {
+            Err("banned_playfab_ids items must be uppercase hexadecimal strings of length 1..=64")
+        }
+    }
+
+    #[allow(clippy::ref_option)] // Serde's field hook borrows the field.
+    pub(super) fn serialize<S: Serializer>(
+        value: &Option<Vec<String>>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        if let Some(values) = value {
+            validate(values).map_err(serde::ser::Error::custom)?;
+        }
+        unwrap_or_skip::serialize(value, serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Vec<String>>, D::Error> {
+        let value: Vec<String> = serde::Deserialize::deserialize(deserializer)?;
+        validate(&value).map_err(serde::de::Error::custom)?;
+        Ok(Some(value))
+    }
 }
 
 impl BanListResponse {
     #[must_use]
     #[allow(clippy::too_many_arguments)]
     pub const fn new(banned_ips: Vec<String>) -> Self {
-        Self { banned_ips }
+        Self {
+            banned_ips,
+            banned_playfab_ids: None,
+        }
     }
 }

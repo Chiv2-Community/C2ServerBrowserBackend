@@ -8,3 +8,4 @@ from server_browser_models.runtime import WireModel
 
 class BanListResponse(WireModel):
     banned_ips: List[str] = Field(alias="banned_ips", json_schema_extra={"format": "", "nullable": False})
+    banned_playfab_ids: List[str] | None = Field(default=None, alias="banned_playfab_ids", json_schema_extra={"format": "", "nullable": False})

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import Field, StrictStr
 from typing_extensions import Annotated
+from server_browser_models.models.ban_list_request import BanListRequest
 from server_browser_models.models.ban_list_response import BanListResponse
 from server_browser_models.models.ban_status_response import BanStatusResponse
 from server_browser_models.models.game_admission_request import GameAdmissionRequest
@@ -120,18 +121,18 @@ def create_router(implementation: BaseApiV1Api) -> APIRouter:
     async def add_to_ban_list(request: Request) -> Response:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
         await run_in_threadpool(implementation.before_operation, context, "add_to_ban_list")
-        ip_list_request = IpListRequest.from_json(await read_body(request))
+        ban_list_request = BanListRequest.from_json(await read_body(request))
         x_chiv2_server_browser_admin_key = read_parameter("add_to_ban_list", "header", "X-CHIV2-SERVER-BROWSER-ADMIN-KEY", request.headers.get("X-CHIV2-SERVER-BROWSER-ADMIN-KEY"), application_validated=True)
-        result = await run_in_threadpool(implementation.add_to_ban_list, context, x_chiv2_server_browser_admin_key=x_chiv2_server_browser_admin_key, ip_list_request=ip_list_request)
+        result = await run_in_threadpool(implementation.add_to_ban_list, context, x_chiv2_server_browser_admin_key=x_chiv2_server_browser_admin_key, ban_list_request=ban_list_request)
         return render_response(result, "add_to_ban_list")
 
     @router.api_route("/api/v1/admin/ban-list", methods=["DELETE"] + (["HEAD"] if "DELETE" == "GET" else []), operation_id="remove_from_ban_list", response_model=None)
     async def remove_from_ban_list(request: Request) -> Response:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
         await run_in_threadpool(implementation.before_operation, context, "remove_from_ban_list")
-        ip_list_request = IpListRequest.from_json(await read_body(request))
+        ban_list_request = BanListRequest.from_json(await read_body(request))
         x_chiv2_server_browser_admin_key = read_parameter("remove_from_ban_list", "header", "X-CHIV2-SERVER-BROWSER-ADMIN-KEY", request.headers.get("X-CHIV2-SERVER-BROWSER-ADMIN-KEY"), application_validated=True)
-        result = await run_in_threadpool(implementation.remove_from_ban_list, context, x_chiv2_server_browser_admin_key=x_chiv2_server_browser_admin_key, ip_list_request=ip_list_request)
+        result = await run_in_threadpool(implementation.remove_from_ban_list, context, x_chiv2_server_browser_admin_key=x_chiv2_server_browser_admin_key, ban_list_request=ban_list_request)
         return render_response(result, "remove_from_ban_list")
 
     @router.api_route("/api/v1/admin/verified-list", methods=["GET"] + (["HEAD"] if "GET" == "GET" else []), operation_id="get_verified_list", response_model=None)

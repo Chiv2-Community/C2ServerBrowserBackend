@@ -1,6 +1,7 @@
 use serde_json::json;
 use server_browser_models::{
-    BanStatusResponse, PlayFabValidation, ServerListResponse, ServerListingItem, ServerResponse,
+    BanListRequest, BanListResponse, BanStatusResponse, PlayFabValidation, ServerListResponse,
+    ServerListingItem, ServerResponse,
 };
 
 #[test]
@@ -56,6 +57,116 @@ fn ban_status_decodes_boolean_not_text() {
     let result: BanStatusResponse = serde_json::from_value(json!({"banned": false})).unwrap();
     assert!(!result.banned);
     assert!(serde_json::from_value::<BanStatusResponse>(json!({"banned": "true"})).is_err());
+}
+
+#[test]
+fn ban_list_request_requires_at_least_one_list() {
+    assert!(serde_json::from_str::<BanListRequest>("{}").is_err());
+    assert!(serde_json::to_string(&BanListRequest::new()).is_err());
+
+    for wire in [
+        json!({"banned_ips": []}),
+        json!({"banned_playfab_ids": []}),
+        json!({"banned_ips": [], "banned_playfab_ids": ["abc", "F".repeat(64)]}),
+    ] {
+        let request = serde_json::from_value::<BanListRequest>(wire.clone()).unwrap();
+        assert_eq!(serde_json::to_value(request).unwrap(), wire);
+    }
+}
+
+#[test]
+fn ban_list_request_rejects_positional_arrays() {
+    for wire in [r#"[["127.0.0.1"],["abc"]]"#, "[[],[]]"] {
+        assert!(
+            serde_json::from_str::<BanListRequest>(wire).is_err(),
+            "{wire}"
+        );
+    }
+}
+
+#[test]
+fn ban_list_response_rejects_positional_arrays() {
+    for wire in [r#"[["127.0.0.1"],["ABC"]]"#, "[[],[]]", "[[]]"] {
+        assert!(
+            serde_json::from_str::<BanListResponse>(wire).is_err(),
+            "{wire}"
+        );
+    }
+}
+
+#[test]
+fn ban_list_fields_reject_explicit_null() {
+    for wire in [
+        r#"{"banned_ips":null}"#,
+        r#"{"banned_ips":null,"banned_playfab_ids":[]}"#,
+        r#"{"banned_ips":[],"banned_playfab_ids":null}"#,
+        r#"{"banned_playfab_ids":null}"#,
+    ] {
+        assert!(
+            serde_json::from_str::<BanListRequest>(wire).is_err(),
+            "{wire}"
+        );
+    }
+    assert!(serde_json::from_str::<BanListResponse>(
+        r#"{"banned_ips":[],"banned_playfab_ids":null}"#
+    )
+    .is_err());
+}
+
+#[test]
+fn ban_list_request_rejects_invalid_ids_in_both_directions() {
+    for id in ["", "abc\n", " ab", "abc\r", "abc!", "é", &"F".repeat(65)] {
+        let wire = json!({"banned_playfab_ids": [id]});
+        assert!(
+            serde_json::from_value::<BanListRequest>(wire).is_err(),
+            "{id:?}"
+        );
+        let request = BanListRequest {
+            banned_ips: None,
+            banned_playfab_ids: Some(vec![id.into()]),
+        };
+        assert!(serde_json::to_string(&request).is_err(), "{id:?}");
+    }
+}
+
+#[test]
+fn ban_list_response_rejects_invalid_ids_in_both_directions() {
+    for id in [
+        "",
+        "abc",
+        "ABC\n",
+        " ABC",
+        "ABC\r",
+        "ABC!",
+        "é",
+        &"F".repeat(65),
+    ] {
+        let wire = json!({"banned_ips": [], "banned_playfab_ids": [id]});
+        assert!(
+            serde_json::from_value::<BanListResponse>(wire).is_err(),
+            "{id:?}"
+        );
+        let mut response = BanListResponse::new(vec![]);
+        response.banned_playfab_ids = Some(vec![id.into()]);
+        assert!(serde_json::to_string(&response).is_err(), "{id:?}");
+    }
+}
+
+#[test]
+fn ban_list_response_roundtrips_legacy_and_current_payloads() {
+    for ids in [
+        None,
+        Some(vec![]),
+        Some(vec!["A".to_owned(), "F".repeat(64)]),
+    ] {
+        let mut wire = json!({"banned_ips": ["127.0.0.1"]});
+        if let Some(ids) = &ids {
+            wire["banned_playfab_ids"] = json!(ids);
+        }
+        let response = serde_json::from_value::<BanListResponse>(wire.clone()).unwrap();
+        assert_eq!(response.banned_playfab_ids, ids);
+        assert_eq!(serde_json::to_value(response).unwrap(), wire);
+    }
 }
 
 #[test]

@@ -91,6 +91,22 @@ def test_prepare_config_annotates_only_the_staged_schema(tmp_path):
     assert "x-response-headers" not in operation
 
 
+def test_prepare_config_does_not_turn_presence_constraints_into_a_union(tmp_path):
+    presence = {
+        "type": "object",
+        "properties": {"a": {"type": "array"}, "b": {"type": "string"}},
+        "anyOf": [{"required": ["a"]}, {"required": ["b"]}],
+    }
+    union = {"anyOf": [{"$ref": "#/components/schemas/Presence"}]}
+    spec = {"components": {"schemas": {"Presence": presence, "Union": union}}}
+    config = generation.prepare_config(spec, tmp_path, ())
+    schema = Path(yaml.safe_load(config.read_text())["inputSpec"])
+    staged = yaml.safe_load(schema.read_text())["components"]["schemas"]
+    assert "anyOf" in presence
+    assert staged["Presence"] == {"type": "object", "properties": presence["properties"]}
+    assert staged["Union"] == union
+
+
 def test_cli_reports_a_missing_repository_contract(tmp_path, capsys):
     with pytest.raises(SystemExit) as error:
         generation.main(["--root", str(tmp_path), "--check"])

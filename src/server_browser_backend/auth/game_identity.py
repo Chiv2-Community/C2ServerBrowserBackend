@@ -36,17 +36,18 @@ class _SessionRejected(GameIdentityUnavailable):
     """PlayFab explicitly rejected the verifier's legacy session ticket."""
 
 
+def normalize_playfab_id(playfab_id: str) -> str:
+    if not isinstance(playfab_id, str) or re.fullmatch(r"[0-9A-Fa-f]{1,64}", playfab_id) is None:
+        raise ValueError("Invalid PlayFab identity")
+    return playfab_id.upper()
+
+
 @dataclass(frozen=True)
 class VerifiedGameIdentity:
     playfab_id: str
 
     def __post_init__(self):
-        if (
-            not isinstance(self.playfab_id, str)
-            or re.fullmatch(r"[0-9A-Fa-f]{1,64}", self.playfab_id) is None
-        ):
-            raise ValueError("Invalid PlayFab identity")
-        object.__setattr__(self, "playfab_id", self.playfab_id.upper())
+        object.__setattr__(self, "playfab_id", normalize_playfab_id(self.playfab_id))
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

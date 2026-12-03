@@ -158,9 +158,9 @@ async fn check_ip_policy(config: &Configuration, admin: &str, host: &str) {
         .body
         .banned_ips
         .is_empty());
-    let bans = IpListRequest {
+    let bans = BanListRequest {
         banned_ips: Some(vec!["203.0.113.0/24".into(), "2001:db8::/32".into()]),
-        ..IpListRequest::default()
+        banned_playfab_ids: None,
     };
     assert_eq!(
         success(api::add_to_ban_list(config, admin, bans.clone()).await)

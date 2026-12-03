@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 from server_browser_client import AsyncClient, Client, ClientDecodeError
 from server_browser_client.runtime import UNSET, request_arguments
 from server_browser_models.models import (
+    BanListRequest,
+    BanListResponse,
     BanStatusResponse,
     Chivalry2Ports,
     IpListRequest,
@@ -25,7 +27,8 @@ from server_browser_models.models import (
     StatusResponse,
     UpdateRegisteredServer,
 )
-from server_browser_models.runtime import contract
+from server_browser_models.runtime import SchemaValidationError, contract
+from server_browser_server.runtime import ApiResponse
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -142,17 +145,23 @@ def test_all_generated_operations_round_trip(
                     (await call("check_banned", ip=IPv6Address("2001:db8::1"))).body,
                     BanStatusResponse,
                 )
-                for name, field in (
-                    ("ban", "banned_ips"),
-                    ("verified", "verified_ips"),
+                for name, field, kwargs in (
+                    ("ban", "banned_ips", {"ban_list_request": BanListRequest(
+                        banned_ips=["198.51.100.1"], banned_playfab_ids=["abc123"]
+                    )}),
+                    ("verified", "verified_ips", {"ip_list_request": IpListRequest(
+                        verified_ips=["198.51.100.1"]
+                    )}),
                 ):
-                    body = IpListRequest(**{field: ["198.51.100.1"]})
                     assert (
-                        await call(f"add_to_{name}_list", ip_list_request=body)
+                        await call(f"add_to_{name}_list", **kwargs)
                     ).status == 200
-                    assert getattr((await call(f"get_{name}_list")).body, field)
+                    listing = (await call(f"get_{name}_list")).body
+                    assert getattr(listing, field)
+                    if name == "ban":
+                        assert listing.banned_playfab_ids == ["ABC123"]
                     assert (
-                        await call(f"remove_from_{name}_list", ip_list_request=body)
+                        await call(f"remove_from_{name}_list", **kwargs)
                     ).status == 200
                     # A per-call header must override a differently cased configured header.
                     denied = await call(
@@ -289,6 +298,85 @@ def test_request_preparation_preserves_configured_headers():
     assert defaults == httpx.Headers(
         {"content-type": "text/plain", "x-trace": "original"}
     )
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{}, {"banned_playfab_ids": []}, {"banned_playfab_ids": ["A", "F" * 64]}],
+    ids=["legacy-omission", "empty", "canonical"],
+)
+def test_ban_list_response_round_trips_through_generated_server_and_client(
+    app, admin_key, monkeypatch, fields
+):
+    expected = {"banned_ips": ["192.0.2.1"], **fields}
+    body = BanListResponse(**expected)
+    monkeypatch.setattr(app.browser_api, "get_ban_list", lambda *args, **kwargs: ApiResponse(body))
+
+    async def exercise():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app)) as session:
+            return await AsyncClient("http://testserver", session=session).get_ban_list(
+                x_chiv2_server_browser_admin_key=admin_key
+            )
+
+    result = asyncio.run(exercise())
+    assert result.status == 200
+    assert result.response.json() == expected
+    assert result.body == body
+
+
+@pytest.mark.parametrize(
+    "playfab_ids",
+    [None, ["abc123"], ["ABC\n"], [""], ["A" * 65]],
+    ids=["explicit-null", "lowercase", "newline", "empty-id", "too-long"],
+)
+def test_generated_server_rejects_invalid_ban_list_response(app_factory, admin_key, monkeypatch, playfab_ids):
+    app = app_factory(debug_mode=False)
+    body = BanListResponse(banned_ips=[], banned_playfab_ids=playfab_ids)
+    monkeypatch.setattr(app.browser_api, "get_ban_list", lambda *args, **kwargs: ApiResponse(body))
+
+    with TestClient(app, raise_server_exceptions=False) as session:
+        response = session.get(
+            "/api/v1/admin/ban-list", headers={"x-chiv2-server-browser-admin-key": admin_key}
+        )
+
+    assert response.status_code == 500
+    assert response.json() == {
+        "status": "error", "message": "An unexpected error occurred.", "context": None
+    }
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("operation", ["add_to_ban_list", "remove_from_ban_list"])
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"banned_ips": None, "banned_playfab_ids": []},
+        {"banned_ips": [], "banned_playfab_ids": None},
+        {"banned_playfab_ids": ["ABC\n"]},
+    ],
+)
+def test_client_rejects_invalid_ban_list_requests_before_send(
+    asynchronous, operation, fields
+):
+    def reply(request):
+        pytest.fail(f"Sent invalid ban-list payload: {request.content!r}")
+
+    async def exercise():
+        body = BanListRequest(**fields)
+        transport = httpx.MockTransport(reply)
+        if asynchronous:
+            async with httpx.AsyncClient(transport=transport) as session:
+                sdk = AsyncClient("http://example.test", session=session)
+                with pytest.raises(SchemaValidationError):
+                    await getattr(sdk, operation)(ban_list_request=body)
+        else:
+            with httpx.Client(transport=transport) as session:
+                sdk = Client("http://example.test", session=session)
+                with pytest.raises(SchemaValidationError):
+                    getattr(sdk, operation)(ban_list_request=body)
+
+    asyncio.run(exercise())
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

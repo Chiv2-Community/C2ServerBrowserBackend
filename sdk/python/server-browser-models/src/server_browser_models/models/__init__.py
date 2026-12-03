@@ -1,4 +1,5 @@
 """Generated model exports. DO NOT EDIT."""
+from server_browser_models.models.ban_list_request import BanListRequest as BanListRequest
 from server_browser_models.models.ban_list_response import BanListResponse as BanListResponse
 from server_browser_models.models.ban_status_response import BanStatusResponse as BanStatusResponse
 from server_browser_models.models.chivalry2_ports import Chivalry2Ports as Chivalry2Ports

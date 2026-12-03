@@ -23,7 +23,9 @@ from server_browser_backend.auth.verifier_session import (
     valid_session,
 )
 from server_browser_backend.env import show_registered_ips
+from server_browser_backend.ban_list import BanList
 from server_browser_backend.ip_list import IpList
+from server_browser_backend.playfab_id_list import PlayFabIDList
 from server_browser_backend.logging_config import configure_logging
 from server_browser_backend.routes.api_v1 import BrowserApi
 from server_browser_backend.routes.chiv2_compat import CompatibilityApi
@@ -107,9 +109,12 @@ def _create_app(mode: AdmissionMode) -> Application:
         max_servers=int(environ.get("MAX_REGISTERED_SERVERS", "1024")),
         max_servers_per_ip=int(environ.get("MAX_REGISTERED_SERVERS_PER_IP", "16")),
     )
-    ban_list = IpList(admin_key, str(config_dir / "ban_list.txt"))
+    ban_list = BanList(
+        IpList(admin_key, str(config_dir / "ban_list.txt")),
+        PlayFabIDList(admin_key, str(config_dir / "playfab_ban_list.txt")),
+    )
     verified_list = IpList(admin_key, str(config_dir / "verified_list.txt"))
-    policy = RequestPolicy(ban_list, verified_list)
+    policy = RequestPolicy(ban_list.ips, verified_list)
     # Admission keys belong to this service process, just like registrations.
     # Never reload an old private key after a restart.
     game_signing = SigningKeys()
@@ -124,6 +129,7 @@ def _create_app(mode: AdmissionMode) -> Application:
             PlayFabIdentityVerifier(session) if session is not None else None,
             audience,
             signing=game_signing,
+            ban_list=ban_list,
         )
         if isinstance(session, ManagedVerifierSession):
             session.ticket()

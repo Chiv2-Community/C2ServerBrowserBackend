@@ -71,6 +71,25 @@ def copy_resources(source: Traversable, destination: Path) -> None:
             target.write_bytes(child.read_bytes())
 
 
+def presence_alternatives(schema: dict) -> list[dict]:
+    alternatives = schema.get("anyOf", [])
+    properties = schema.get("properties", {})
+    if schema.get("type") == "object" and all(
+        set(alternative) == {"required"}
+        and set(alternative["required"]) <= properties.keys()
+        for alternative in alternatives
+    ):
+        return alternatives
+    return []
+
+
+def normalize_presence_anyof(schemas: dict) -> None:
+    """Keep required-only alternatives in the wire contract, not as binding unions."""
+    for schema in schemas.values():
+        if presence_alternatives(schema):
+            del schema["anyOf"]
+
+
 def prepare_config(spec: dict, directory: Path, routes: Sequence[RouteHeaders]) -> Path:
     resources = files("server_browser_codegen")
     templates = directory / "templates"
@@ -82,6 +101,7 @@ def prepare_config(spec: dict, directory: Path, routes: Sequence[RouteHeaders]) 
         shutil.copyfile(templates / source, templates / name)
     config = yaml.safe_load(resources.joinpath("config.yaml").read_text())
     spec = deepcopy(spec)
+    normalize_presence_anyof(spec.get("components", {}).get("schemas", {}))
     normalize_response_headers(spec, routes)
     schema = directory / "schema.yaml"
     schema.write_text(yaml.safe_dump(spec, sort_keys=False))

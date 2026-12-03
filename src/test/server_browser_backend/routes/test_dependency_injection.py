@@ -54,7 +54,7 @@ def test_api_implementations_share_the_injected_services(app):
     compatibility = app.compatibility_api
     assert browser.server_list is compatibility.server_list
     assert browser.policy is compatibility.policy
-    assert browser.policy.ban_list is browser.ban_list
+    assert browser.policy.ban_list is browser.ban_list.ips
     assert browser.policy.verified_list is browser.verified_list
 
 
@@ -62,7 +62,7 @@ def test_applications_isolate_registrations_policy_keys_and_visibility(app_facto
     first = app_factory(expose_ips=lambda: True, game_signing_keys=SigningKeys())
     second = app_factory(expose_ips=lambda: False, game_signing_keys=SigningKeys())
     assert first.browser_api.game_signing_keys.get_jwks_response() != second.browser_api.game_signing_keys.get_jwks_response()
-    assert first.browser_api.ban_list.ip_list_path != second.browser_api.ban_list.ip_list_path
+    assert first.browser_api.ban_list.ips.ip_list_path != second.browser_api.ban_list.ips.ip_list_path
     assert first.browser_api.verified_list.ip_list_path != second.browser_api.verified_list.ip_list_path
 
     with TestClient(first, client=("127.0.0.1", 50000)) as one, TestClient(second, client=("127.0.0.1", 50000)) as two:
@@ -74,11 +74,11 @@ def test_applications_isolate_registrations_policy_keys_and_visibility(app_facto
         assert "ip_address" in one.get("/api/v1/servers").json()["servers"][0]
         assert "ip_address" not in two.get("/api/v1/servers").json()["servers"][0]
 
-        first.browser_api.ban_list.add_all(admin_key, ["127.0.0.1"])
+        first.browser_api.ban_list.ips.add_all(admin_key, ["127.0.0.1"])
         first.browser_api.verified_list.add_all(admin_key, ["192.0.2.1"])
         assert one.get("/api/v1/servers").status_code == 403
         assert two.get("/api/v1/servers").status_code == 200
-        assert not second.browser_api.ban_list.contains("127.0.0.1")
+        assert not second.browser_api.ban_list.ips.contains("127.0.0.1")
         assert not second.browser_api.verified_list.contains("192.0.2.1")
 
 
@@ -120,7 +120,7 @@ def test_motd_uses_the_injected_directory_and_policy(app_factory, tmp_path, admi
     application = app_factory(motd_directory=tmp_path)
     with TestClient(application, client=("127.0.0.1", 50000)) as client:
         assert client.post("/api/tbio/GetMotd", json={"Language": "zz"}).json()["Data"]["Motd"] == "injected default"
-        application.browser_api.ban_list.add_all(admin_key, ["127.0.0.1"])
+        application.browser_api.ban_list.ips.add_all(admin_key, ["127.0.0.1"])
         assert client.post("/api/tbio/GetMotd", json={}).json()["Data"]["Motd"] == "injected banned"
 
 

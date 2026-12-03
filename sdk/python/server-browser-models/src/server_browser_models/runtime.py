@@ -44,7 +44,9 @@ LegacyIPAddress = Annotated[
 
 
 class SchemaValidationError(ValueError):
-    pass
+    def __init__(self, message: str, *, keyword: str | None = None):
+        super().__init__(message)
+        self.keyword = keyword
 
 
 @lru_cache(maxsize=1)
@@ -67,6 +69,12 @@ def validator(model_name: str) -> OAS30Validator:
         "components": contract()["components"],
         "$ref": f"#/components/schemas/{model_name}",
     })
+
+
+def validate_model_schema(model_name: str, value: Any) -> None:
+    error = next(validator(model_name).iter_errors(value), None)
+    if error is not None:
+        raise SchemaValidationError(error.message, keyword=error.validator)
 
 
 @dataclass
@@ -145,9 +153,7 @@ class WireModel(BaseModel):
                 raise DictTypeError(key, None, get_origin(expected) or expected, type(None), value)
             decoded = decode(annotation, value[key], key, value)
             arguments[name] = decoded
-        error = next(validator(cls.__name__).iter_errors(value), None)
-        if error is not None:
-            raise SchemaValidationError(error.message)
+        validate_model_schema(cls.__name__, value)
         return cls(**arguments)
 
 

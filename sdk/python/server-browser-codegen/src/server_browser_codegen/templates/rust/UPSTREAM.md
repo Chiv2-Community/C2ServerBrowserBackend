@@ -18,6 +18,8 @@ The local copies contain intentional changes:
 
 - Models: const/must-use constructors, `Self` return types, scoped import/argument
   lint allowances, Markdown type names, and conditional documentation comments.
+  Flat presence-only `anyOf` and constrained optional hex arrays use Serde
+  codecs configured from the schema by `rust.py`.
 - Operations: async-only JSON bodies and scalar parameters, error documentation,
   and an explicit `client/response` partial with status-directed error decoding.
   AWS signing, auth providers, multipart/forms and file streams are deliberately

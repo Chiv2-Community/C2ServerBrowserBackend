@@ -6,6 +6,7 @@ from typing import Any, Dict, List
 from server_browser_server.runtime import ApiResponse, RequestContext
 from pydantic import Field, StrictStr
 from typing_extensions import Annotated
+from server_browser_models.models.ban_list_request import BanListRequest
 from server_browser_models.models.ban_list_response import BanListResponse
 from server_browser_models.models.ban_status_response import BanStatusResponse
 from server_browser_models.models.game_admission_request import GameAdmissionRequest
@@ -32,11 +33,11 @@ class BaseApiV1Api(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def issue_game_admission(self, request: RequestContext, *, game_admission_request: GameAdmissionRequest) -> ApiResponse[GameAdmissionResponse] | ApiResponse[StatusResponse]:
+    def issue_game_admission(self, request: RequestContext, *, game_admission_request: GameAdmissionRequest) -> ApiResponse[StatusResponse] | ApiResponse[GameAdmissionResponse] | ApiResponse[StatusResponse]:
         raise NotImplementedError
 
     @abstractmethod
-    def begin_game_join_challenge(self, request: RequestContext, *, game_join_challenge_request: GameJoinChallengeRequest) -> ApiResponse[GameJoinChallengeResponse] | ApiResponse[StatusResponse]:
+    def begin_game_join_challenge(self, request: RequestContext, *, game_join_challenge_request: GameJoinChallengeRequest) -> ApiResponse[StatusResponse] | ApiResponse[GameJoinChallengeResponse] | ApiResponse[StatusResponse]:
         raise NotImplementedError
 
     @abstractmethod
@@ -72,11 +73,11 @@ class BaseApiV1Api(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def add_to_ban_list(self, request: RequestContext, *, x_chiv2_server_browser_admin_key: str | None, ip_list_request: IpListRequest) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[BanListResponse] | ApiResponse[StatusResponse]:
+    def add_to_ban_list(self, request: RequestContext, *, x_chiv2_server_browser_admin_key: str | None, ban_list_request: BanListRequest) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[BanListResponse] | ApiResponse[StatusResponse]:
         raise NotImplementedError
 
     @abstractmethod
-    def remove_from_ban_list(self, request: RequestContext, *, x_chiv2_server_browser_admin_key: str | None, ip_list_request: IpListRequest) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[BanListResponse] | ApiResponse[StatusResponse]:
+    def remove_from_ban_list(self, request: RequestContext, *, x_chiv2_server_browser_admin_key: str | None, ban_list_request: BanListRequest) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[BanListResponse] | ApiResponse[StatusResponse]:
         raise NotImplementedError
 
     @abstractmethod

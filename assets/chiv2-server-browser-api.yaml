@@ -48,6 +48,8 @@ paths:
         By default, only `PlayFab` account control is attested. Explicit isolated `--admission-mode self-signed` requires `--game-join-audience URL` and signs self-claimed identities without account-control verification. `--admission-mode disabled` disables issuance. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.
 
         Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub (self-claimed in isolated offline mode), are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
+
+        Bans are checked again at issuance. Already issued tickets are not revoked.
       requestBody:
         required: true
         content:
@@ -56,6 +58,14 @@ paths:
               $ref: '#/components/schemas/GameAdmissionRequest'
       responses:
         default: *ApiError
+        '403': &BannedAdmissionResponse
+          description: Source IP or PlayFab ID is banned
+          headers:
+            <<: *FrameworkResponseHeaders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Signed admission containing a verified identity by default, or a self-claimed identity in isolated offline mode
           headers:
@@ -84,6 +94,7 @@ paths:
               $ref: '#/components/schemas/GameJoinChallengeRequest'
       responses:
         default: *ApiError
+        '403': *BannedAdmissionResponse
         '200':
           description: Pending challenge; not an authenticated identity or join grant
           headers:
@@ -366,7 +377,7 @@ paths:
     get:
       operationId: get_ban_list
       tags: [ApiV1]
-      summary: Get the list of banned IP addresses
+      summary: Get banned IP networks and `PlayFab` IDs
       parameters:
         - in: header
           name: X-CHIV2-SERVER-BROWSER-ADMIN-KEY
@@ -395,7 +406,7 @@ paths:
     put:
       operationId: add_to_ban_list
       tags: [ApiV1]
-      summary: Add IP addresses to the ban list
+      summary: Add IP networks or `PlayFab` IDs to the ban list
       parameters:
         - in: header
           name: X-CHIV2-SERVER-BROWSER-ADMIN-KEY
@@ -408,11 +419,11 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IpListRequest'
+              $ref: '#/components/schemas/BanListRequest'
       responses:
         default: *ApiError
         '400':
-          description: Invalid IP address
+          description: Missing entries or invalid IP network or PlayFab ID
           headers:
             <<: *FrameworkResponseHeaders
           content:
@@ -438,7 +449,7 @@ paths:
     delete:
       operationId: remove_from_ban_list
       tags: [ApiV1]
-      summary: Remove IP addresses from the ban list
+      summary: Remove IP networks or `PlayFab` IDs from the ban list
       parameters:
         - in: header
           name: X-CHIV2-SERVER-BROWSER-ADMIN-KEY
@@ -451,7 +462,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IpListRequest'
+              $ref: '#/components/schemas/BanListRequest'
       responses:
         '400':
           description: Invalid request
@@ -1221,6 +1232,34 @@ components:
           type: array
           items:
             type: string
+        banned_playfab_ids:
+          type: array
+          description: Banned `PlayFab` IDs in uppercase. Older servers may omit this field.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+            not:
+              pattern: '[^0-9A-F]'
+    BanListRequest:
+      type: object
+      description: Supply at least one of `banned_ips` and `banned_playfab_ids`. All entries are validated before writing. Each list is persisted independently.
+      anyOf:
+        - required: [banned_ips]
+        - required: [banned_playfab_ids]
+      properties:
+        banned_ips:
+          type: array
+          items:
+            type: string
+        banned_playfab_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+            not:
+              pattern: '[^0-9A-Fa-f]'
     VerifiedListResponse:
       type: object
       required:
