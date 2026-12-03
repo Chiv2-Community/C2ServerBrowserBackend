@@ -7,18 +7,31 @@ from starlette.concurrency import run_in_threadpool
 {{{import}}}
 {{/imports}}
 from server_browser_server.apis.{{classFilename}}_{{baseSuffix}} import Base{{classname}}
-from server_browser_server.runtime import RequestContext
-from server_browser_fastapi.runtime import read_body, read_parameter, render_response
+from server_browser_server.runtime import ApiResponse, RequestContext
+from server_browser_models import response_headers
+from server_browser_fastapi.runtime import OperationThrottle, read_body, read_parameter, render_response
 
 {{#operations}}
 def create_router(implementation: Base{{classname}}) -> APIRouter:
     router = APIRouter()
 {{#operation}}
+{{#vendorExtensions.x-requests-per-minute-per-ip}}
+    throttle_{{operationId}} = OperationThrottle({{.}})
+{{/vendorExtensions.x-requests-per-minute-per-ip}}
 
     @router.api_route("{{{path}}}", methods=["{{httpMethod}}"] + (["HEAD"] if "{{httpMethod}}" == "GET" else []), operation_id="{{operationId}}", response_model=None)
     async def {{operationId}}(request: Request) -> Response:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
         await run_in_threadpool(implementation.before_operation, context, "{{operationId}}")
+{{#vendorExtensions.x-requests-per-minute-per-ip}}
+        retry_after = throttle_{{operationId}}.retry_after(context.client_ip)
+        if retry_after is not None:
+            return render_response(ApiResponse(
+                StatusResponse(status="rate_limited", message="Request limit exceeded"),
+                429,
+                headers=response_headers.{{vendorExtensions.x-response-headers}}(retry_after=retry_after),
+            ), "{{operationId}}")
+{{/vendorExtensions.x-requests-per-minute-per-ip}}
 {{#bodyParam}}
         {{paramName}} = {{dataType}}.from_json(await read_body(request))
 {{/bodyParam}}

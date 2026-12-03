@@ -416,10 +416,10 @@ def test_bounded_verification_budget(joining):
     client, service, verifier, server_id, key = joining
     verifier.verify.side_effect = InvalidGameCredential()
     challenge = begin(client).json()["challenge_id"]
-    for _ in range(12):
+    for _ in range(5):
         assert admission(client, challenge).status_code == 401
     assert admission(client, challenge).status_code == 429
-    assert verifier.verify.call_count == 12
+    assert verifier.verify.call_count == 5
 
 
 def test_public_commitment_is_not_a_completion_secret(joining):
@@ -508,9 +508,9 @@ def test_admission_rejects_provider_identity_mismatch(joining):
     assert admission(client, begin(client).json()["challenge_id"]).status_code == 401
 
 
-def test_pending_challenges_are_bounded_per_source_not_claimed_account(joining):
+def test_challenge_requests_are_throttled_per_source(joining):
     client, _, verifier, _, _ = joining
-    for _ in range(12):
+    for _ in range(5):
         assert begin(client).status_code == 200
     assert begin(client).status_code == 429
     verifier.verify.assert_not_called()

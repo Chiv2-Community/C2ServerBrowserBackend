@@ -10,6 +10,11 @@ use std::{future::Future, net::IpAddr, time::Duration};
 pub enum RequestFailure {
     /// HTTP rejection with its status code only.
     Http(u16),
+    /// HTTP 429 with a valid server retry delay.
+    RateLimited {
+        /// Minimum wait before retrying.
+        retry_after: Duration,
+    },
     /// Connection, timeout, or I/O failure.
     Transport,
     /// A response could not be decoded.
@@ -101,7 +106,23 @@ impl HttpTransport {
 }
 
 fn safe_failure<E, H>(error: Error<E, H>) -> RequestFailure {
+    failure_with_retry_after(error, |_| None)
+}
+
+fn failure_with_retry_after<E, H>(
+    error: Error<E, H>,
+    retry_after: impl FnOnce(&H) -> Option<i64>,
+) -> RequestFailure {
     match error {
+        Error::ResponseError(response) if response.status.as_u16() == 429 => {
+            retry_after(&response.headers)
+                .and_then(|seconds| u64::try_from(seconds).ok())
+                .map_or(RequestFailure::Http(429), |seconds| {
+                    RequestFailure::RateLimited {
+                        retry_after: Duration::from_secs(seconds),
+                    }
+                })
+        }
         Error::ResponseError(response) => RequestFailure::Http(response.status.as_u16()),
         Error::Serde(_) => RequestFailure::InvalidResponse,
         Error::Reqwest(_) => RequestFailure::Transport,
@@ -116,7 +137,7 @@ impl RegistrationTransport for HttpTransport {
         api::register(&self.configuration, request)
             .await
             .map(|response| response.body)
-            .map_err(safe_failure)
+            .map_err(|error| failure_with_retry_after(error, |headers| headers.retry_after))
     }
 
     async fn update(
@@ -135,7 +156,7 @@ impl RegistrationTransport for HttpTransport {
         api::heartbeat(&self.configuration, key, id)
             .await
             .map(|response| response.body)
-            .map_err(safe_failure)
+            .map_err(|error| failure_with_retry_after(error, |headers| headers.retry_after))
     }
 
     async fn delete(&self, id: &str, key: &str) -> Result<(), RequestFailure> {
@@ -143,5 +164,47 @@ impl RegistrationTransport for HttpTransport {
             .await
             .map(|_| ())
             .map_err(safe_failure)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use server_browser_client::apis::ResponseContent;
+    use server_browser_models::response_headers::RegisterHeaders;
+
+    #[test]
+    fn only_valid_retry_after_on_429_becomes_a_retry_delay() {
+        for (status, values, delay) in [
+            (429, vec!["15"], Some(15)),
+            (429, vec!["0"], Some(0)),
+            (429, vec![], None),
+            (429, vec!["-1"], None),
+            (429, vec!["invalid"], None),
+            (429, vec!["1", "2"], None),
+            (503, vec!["15"], None),
+        ] {
+            let error = Error::ResponseError(Box::new(ResponseContent {
+                status: reqwest::StatusCode::from_u16(status).unwrap(),
+                content: String::new(),
+                entity: None::<()>,
+                headers: RegisterHeaders::from_headers(status, |name| {
+                    if name == "retry-after" {
+                        values.clone()
+                    } else {
+                        vec![]
+                    }
+                }),
+                raw_headers: reqwest::header::HeaderMap::new(),
+            }));
+            assert_eq!(
+                failure_with_retry_after(error, |headers| headers.retry_after),
+                delay.map_or(RequestFailure::Http(status), |seconds| {
+                    RequestFailure::RateLimited {
+                        retry_after: Duration::from_secs(seconds),
+                    }
+                }),
+            );
+        }
     }
 }

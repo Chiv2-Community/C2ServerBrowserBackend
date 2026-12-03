@@ -160,6 +160,21 @@ def load_contract(root: Path) -> tuple[str, dict]:
         raise ValueError(
             "Each API operation must declare exactly one handler-interface tag"
         )
+    for operation in found_operations:
+        if "x-requests-per-minute-per-ip" in operation:
+            limit = operation["x-requests-per-minute-per-ip"]
+            response = operation["responses"].get("429", {})
+            retry_after = response.get("headers", {}).get("Retry-After", {})
+            body = response.get("content", {}).get("application/json", {}).get("schema", {})
+            if (
+                type(limit) is not int or limit < 1
+                or retry_after.get("schema", {}).get("type") != "integer"
+                or body.get("$ref") != "#/components/schemas/StatusResponse"
+            ):
+                raise ValueError(
+                    f"{operation['operationId']}: throttling requires a positive integer limit "
+                    "and a 429 StatusResponse with an integer Retry-After header"
+                )
     return text, spec
 
 

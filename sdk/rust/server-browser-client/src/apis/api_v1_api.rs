@@ -201,6 +201,7 @@ pub type BeginGameJoinChallengeResponse =
 #[serde(untagged)]
 pub enum BeginGameJoinChallengeError {
     Status403(models::StatusResponse),
+    Status429(models::StatusResponse),
     DefaultResponse(models::StatusResponse),
     UnknownValue(serde_json::Value),
 }
@@ -270,6 +271,10 @@ pub async fn begin_game_join_challenge(
                 serde_json::from_str(&content)
                     .ok()
                     .map(BeginGameJoinChallengeError::Status403)
+            } else if status.as_u16() == 429 {
+                serde_json::from_str(&content)
+                    .ok()
+                    .map(BeginGameJoinChallengeError::Status429)
             } else {
                 serde_json::from_str(&content)
                     .map(BeginGameJoinChallengeError::DefaultResponse)
@@ -696,6 +701,7 @@ pub type HeartbeatResponse = super::ApiResponse<models::UpdateResponse, models::
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum HeartbeatError {
+    Status429(models::StatusResponse),
     Status401(models::StatusResponse),
     Status400(models::StatusResponse),
     Status403(models::StatusResponse),
@@ -759,7 +765,11 @@ pub async fn heartbeat(
         }
     } else {
         let entity = {
-            if status.as_u16() == 401 {
+            if status.as_u16() == 429 {
+                serde_json::from_str(&content)
+                    .ok()
+                    .map(HeartbeatError::Status429)
+            } else if status.as_u16() == 401 {
                 serde_json::from_str(&content)
                     .ok()
                     .map(HeartbeatError::Status401)
@@ -798,6 +808,7 @@ pub type IssueGameAdmissionResponse =
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum IssueGameAdmissionError {
+    Status429(models::StatusResponse),
     Status403(models::StatusResponse),
     DefaultResponse(models::StatusResponse),
     UnknownValue(serde_json::Value),
@@ -853,7 +864,11 @@ pub async fn issue_game_admission(
         }
     } else {
         let entity = {
-            if status.as_u16() == 403 {
+            if status.as_u16() == 429 {
+                serde_json::from_str(&content)
+                    .ok()
+                    .map(IssueGameAdmissionError::Status429)
+            } else if status.as_u16() == 403 {
                 serde_json::from_str(&content)
                     .ok()
                     .map(IssueGameAdmissionError::Status403)

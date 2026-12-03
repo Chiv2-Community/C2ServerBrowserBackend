@@ -405,6 +405,56 @@ async fn throttled_registration_retries_with_a_bound() {
 }
 
 #[tokio::test]
+async fn retry_after_is_a_minimum_with_jitter_for_registration_and_heartbeat() {
+    for already_registered in [false, true] {
+        let Fixture {
+            mut registration,
+            transport,
+            clock,
+        } = fixture();
+        if already_registered {
+            assert!(matches!(
+                registration.poll().await,
+                Ok(Event::Registered { .. })
+            ));
+            clock.advance(30);
+        }
+        let minimum = Duration::from_secs(23);
+        transport
+            .failures
+            .lock()
+            .unwrap()
+            .push_back(RequestFailure::RateLimited {
+                retry_after: minimum,
+            });
+        let Ok(Event::RetryScheduled(delay)) = registration.poll().await else {
+            panic!("expected a retry");
+        };
+        assert!(
+            (minimum + Duration::from_millis(1)..=minimum + Duration::from_secs(1))
+                .contains(&delay)
+        );
+        clock.advance(23);
+        assert_eq!(
+            registration.poll().await,
+            Ok(Event::Waiting(delay.checked_sub(minimum).unwrap()))
+        );
+        clock.advance(1);
+        let event = registration.poll().await.unwrap();
+        if already_registered {
+            assert_eq!(event, Event::Heartbeat);
+            assert_eq!(
+                *transport.calls.lock().unwrap(),
+                ["register", "heartbeat", "heartbeat"]
+            );
+        } else {
+            assert!(matches!(event, Event::Registered { .. }));
+            assert_eq!(*transport.calls.lock().unwrap(), ["register", "register"]);
+        }
+    }
+}
+
+#[tokio::test]
 async fn short_leases_use_server_time_and_invalid_leases_halt() {
     let Fixture {
         mut registration,

@@ -66,6 +66,7 @@ impl JwksHeaders {
 pub struct IssueGameAdmissionHeaders {
     pub play_fab_validation: Option<crate::PlayFabValidation>,
     pub access_control_expose_headers: Option<crate::PolicyExposure>,
+    pub retry_after: Option<i64>,
     pub cache_control: Option<crate::NoStore>,
 }
 impl IssueGameAdmissionHeaders {
@@ -85,6 +86,11 @@ impl IssueGameAdmissionHeaders {
                 "string",
                 None,
             ),
+            retry_after: if status == 429 {
+                decode(&values("retry-after"), "integer", None)
+            } else {
+                None
+            },
             cache_control: if status == 200 {
                 decode(&values("cache-control"), "string", None)
             } else {
@@ -98,6 +104,7 @@ impl IssueGameAdmissionHeaders {
 pub struct BeginGameJoinChallengeHeaders {
     pub play_fab_validation: Option<crate::PlayFabValidation>,
     pub access_control_expose_headers: Option<crate::PolicyExposure>,
+    pub retry_after: Option<i64>,
     pub cache_control: Option<crate::NoStore>,
 }
 impl BeginGameJoinChallengeHeaders {
@@ -117,6 +124,11 @@ impl BeginGameJoinChallengeHeaders {
                 "string",
                 None,
             ),
+            retry_after: if status == 429 {
+                decode(&values("retry-after"), "integer", None)
+            } else {
+                None
+            },
             cache_control: if status == 200 {
                 decode(&values("cache-control"), "string", None)
             } else {
@@ -182,6 +194,7 @@ impl GetServersHeaders {
 pub struct RegisterHeaders {
     pub play_fab_validation: Option<crate::PlayFabValidation>,
     pub access_control_expose_headers: Option<crate::PolicyExposure>,
+    pub retry_after: Option<i64>,
 }
 impl RegisterHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
@@ -200,6 +213,11 @@ impl RegisterHeaders {
                 "string",
                 None,
             ),
+            retry_after: if status == 429 {
+                decode(&values("retry-after"), "integer", None)
+            } else {
+                None
+            },
         }
     }
 }
@@ -260,6 +278,7 @@ impl DeleteServerHeaders {
 pub struct HeartbeatHeaders {
     pub play_fab_validation: Option<crate::PlayFabValidation>,
     pub access_control_expose_headers: Option<crate::PolicyExposure>,
+    pub retry_after: Option<i64>,
 }
 impl HeartbeatHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
@@ -278,6 +297,11 @@ impl HeartbeatHeaders {
                 "string",
                 None,
             ),
+            retry_after: if status == 429 {
+                decode(&values("retry-after"), "integer", None)
+            } else {
+                None
+            },
         }
     }
 }
