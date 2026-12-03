@@ -33,6 +33,12 @@ repository's HTTP API.
   beside the adapter. Convenience or missing generator support is not an
   exception for this repository's API.
 
+## Unit tests
+
+Keep each unit test simple and focused on one feature or behavior. Use
+parameterized cases when several inputs and expected outputs exercise the
+same behavior; keep distinct behaviors in separate tests.
+
 ## Changing the contract
 
 1. Update OpenAPI and, where needed, generator sources/templates under
