@@ -241,7 +241,7 @@ def test_validation_logs_omit_body_headers_and_query_strings(client, caplog, bod
 
 
 def test_banned_request_logs_warning(client, browser, admin_key, caplog):
-    browser.ban_list.add(admin_key, "127.0.0.1")
+    browser.ban_list.ips.add(admin_key, "127.0.0.1")
     caplog.set_level(logging.INFO)
     assert client.get("/api/v1/servers").status_code == 403
     (record,) = backend_records(caplog)

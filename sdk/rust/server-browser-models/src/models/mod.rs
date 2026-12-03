@@ -1,3 +1,5 @@
+pub mod ban_list_request;
+pub use self::ban_list_request::BanListRequest;
 pub mod ban_list_response;
 pub use self::ban_list_response::BanListResponse;
 pub mod ban_status_response;

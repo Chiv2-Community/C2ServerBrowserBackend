@@ -10,5 +10,6 @@ def prepare_test_state(browser: BrowserApi, admin_key: str, verified_list: Itera
     browser.verified_list.clear(admin_key)
     browser.verified_list.add_all(admin_key, verified_list)
 
-    browser.ban_list.clear(admin_key)
-    browser.ban_list.add_all(admin_key, ban_list)
+    browser.ban_list.ips.clear(admin_key)
+    browser.ban_list.playfab_ids.clear(admin_key)
+    browser.ban_list.ips.add_all(admin_key, ban_list)

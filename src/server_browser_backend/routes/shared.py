@@ -2,6 +2,7 @@
 from server_browser_models.models import StatusResponse
 from server_browser_server.runtime import ApiResponse, RequestContext
 
+from server_browser_backend.ban_list import Banned as Banned
 from server_browser_backend.ip_list import IpList
 from server_browser_backend.ip_address import canonical_address
 from server_browser_backend.models.base_models import Server
@@ -12,10 +13,6 @@ KEY_HEADER = "x-chiv2-server-browser-key"
 
 def status(code: str, message: str, http_status: int) -> ApiResponse[StatusResponse]:
     return ApiResponse(StatusResponse(status=code, message=message), http_status)
-
-
-class Banned(Exception):
-    pass
 
 
 def get_ip(request: RequestContext) -> str:

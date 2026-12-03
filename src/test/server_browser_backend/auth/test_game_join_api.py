@@ -26,6 +26,7 @@ def joining(app, browser):
         verifier,
         "https://browser.example",
         signing=signing,
+        ban_list=browser.ban_list,
     )
     browser.game_signing_keys = signing
     with TestClient(app, client=("198.51.100.1", 12345)) as client:
@@ -121,12 +122,48 @@ def test_old_auth_routes_are_removed(app, method, path):
 
 def test_jwks_is_public_even_for_banned_sources(joining, browser, admin_key):
     client, _, _, _, _ = joining
-    browser.ban_list.add_all(admin_key, ["198.51.100.1"])
+    browser.ban_list.ips.add(admin_key, "198.51.100.1")
     response = client.get("/api/v1/auth/jwks.json")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert len(response.json()["keys"]) == 1
     assert client.get("/api/v1/servers").status_code == 403
+
+
+@pytest.mark.parametrize("bans", [
+    {"banned_ips": ["198.51.100.0/24"]},
+    {"banned_playfab_ids": ["abc123"]},
+])
+def test_bans_reject_auth_challenges(joining, admin_key, bans):
+    client, service, verifier, _, _ = joining
+    assert client.put(
+        "/api/v1/admin/ban-list",
+        json=bans,
+        headers={"X-CHIV2-SERVER-BROWSER-ADMIN-KEY": admin_key},
+    ).status_code == 200
+    response = begin(client, playfab_id="aBc123")
+    assert response.status_code == 403
+    assert response.json()["status"] == "forbidden"
+    assert not service._challenges
+    verifier.verify.assert_not_called()
+
+
+@pytest.mark.parametrize("during_read", [False, True])
+def test_account_banned_after_challenge_cannot_get_ticket(joining, browser, admin_key, during_read):
+    client, _, verifier, _, _ = joining
+    challenge = begin(client).json()["challenge_id"]
+
+    def ban_account(*_):
+        assert browser.ban_list.change_bans(admin_key, [], ["abc123"], remove=False)
+        return VerifiedGameIdentity("ABC123")
+
+    if during_read:
+        verifier.verify.side_effect = ban_account
+    else:
+        ban_account()
+
+    assert admission(client, challenge).status_code == 403
+    assert verifier.verify.call_count == int(during_read)
 
 
 def admission(client, challenge):

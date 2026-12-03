@@ -136,3 +136,16 @@ ticket adaptation remains in the backend; library serialization is unchanged.
 QR provisioning and renewal have offline regression coverage. Complete
 unattended deployment, natural long-duration expiry, and Steam account recovery
 still require deployment validation.
+
+## Admission bans
+
+Admins can `PUT` or `DELETE` `{"banned_playfab_ids":["ABC123"]}` at
+`/api/v1/admin/ban-list` with the `X-CHIV2-SERVER-BROWSER-ADMIN-KEY` header.
+IDs are matched case-insensitively. The same request can include `banned_ips`
+to update both lists. All entries are validated first, but the files are written
+independently. `GET` returns both lists.
+
+The backend keeps IPs in `$CONFIG_DIR/ban_list.txt` and account IDs in
+`$CONFIG_DIR/playfab_ban_list.txt`, one per line. A banned source IP or PlayFab ID is rejected
+at challenge creation and again at ticket issuance. This does not revoke
+tickets already issued or add account checks to legacy matchmaking.

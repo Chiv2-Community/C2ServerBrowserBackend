@@ -19,6 +19,7 @@ from server_browser_backend.auth.game_identity import (
     VerifiedGameIdentity,
 )
 from server_browser_backend.auth.signing import SigningKeys, validate_admission_issuer
+from server_browser_backend.ban_list import BanList, Banned
 from server_browser_backend.ip_address import canonical_address
 from server_browser_backend.server_list import InvalidJoinRegistration, ServerList
 
@@ -69,10 +70,12 @@ class GameJoinService:
         audience: str,
         *,
         signing: SigningKeys,
+        ban_list: BanList,
     ):
         self.registry = registry
         self.verifier = verifier
         self.signing = signing
+        self.ban_list = ban_list
         validate_admission_issuer(audience)
         self.audience = audience
         self.clock = time.time
@@ -122,6 +125,7 @@ class GameJoinService:
         source_ip = canonical_address(ip_address(source))
         target_ip = canonical_address(target_ip)
         identity = VerifiedGameIdentity(playfab_id)
+        self._require_unbanned(str(source_ip), identity.playfab_id)
         if (
             audience != self.audience
             or re.fullmatch(r"[0-9a-f]{64}", commitment) is None
@@ -191,6 +195,7 @@ class GameJoinService:
             ):
                 raise InvalidGameCredential("Account-control challenge rejected")
 
+            self._require_unbanned(str(source_ip), challenge.playfab_id)
             with self.registry.join_target(
                 source_ip, challenge.target_ip, challenge.target_port
             ) as binding:
@@ -214,6 +219,7 @@ class GameJoinService:
                         raise InvalidGameCredential(
                             "Account-control challenge rejected"
                         )
+                    self._require_unbanned(str(source_ip), challenge.playfab_id)
                     del self._challenges[challenge_id]
                 ticket, expires = self.signing.issue_game_admission(
                     issuer=self.audience,
@@ -221,3 +227,7 @@ class GameJoinService:
                     playfab_id=challenge.playfab_id,
                 )
                 return challenge.server_id, ticket, expires
+
+    def _require_unbanned(self, source: str, playfab_id: str) -> None:
+        if self.ban_list.playfab_ids.contains(playfab_id) or self.ban_list.ips.contains(source):
+            raise Banned()

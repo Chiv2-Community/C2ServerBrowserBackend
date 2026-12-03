@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from server_browser_client import AsyncClient, Client, ClientDecodeError
 from server_browser_client.runtime import UNSET, request_arguments
 from server_browser_models.models import (
+    BanListRequest,
     BanStatusResponse,
     Chivalry2Ports,
     IpListRequest,
@@ -142,17 +143,23 @@ def test_all_generated_operations_round_trip(
                     (await call("check_banned", ip=IPv6Address("2001:db8::1"))).body,
                     BanStatusResponse,
                 )
-                for name, field in (
-                    ("ban", "banned_ips"),
-                    ("verified", "verified_ips"),
+                for name, field, kwargs in (
+                    ("ban", "banned_ips", {"ban_list_request": BanListRequest(
+                        banned_ips=["198.51.100.1"], banned_playfab_ids=["abc123"]
+                    )}),
+                    ("verified", "verified_ips", {"ip_list_request": IpListRequest(
+                        verified_ips=["198.51.100.1"]
+                    )}),
                 ):
-                    body = IpListRequest(**{field: ["198.51.100.1"]})
                     assert (
-                        await call(f"add_to_{name}_list", ip_list_request=body)
+                        await call(f"add_to_{name}_list", **kwargs)
                     ).status == 200
-                    assert getattr((await call(f"get_{name}_list")).body, field)
+                    listing = (await call(f"get_{name}_list")).body
+                    assert getattr(listing, field)
+                    if name == "ban":
+                        assert listing.banned_playfab_ids == ["ABC123"]
                     assert (
-                        await call(f"remove_from_{name}_list", ip_list_request=body)
+                        await call(f"remove_from_{name}_list", **kwargs)
                     ).status == 200
                     # A per-call header must override a differently cased configured header.
                     denied = await call(

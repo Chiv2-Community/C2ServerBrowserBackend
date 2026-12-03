@@ -24,7 +24,7 @@ pub enum AddToBanListError {
     UnknownValue(serde_json::Value),
 }
 
-/// Add IP addresses to the ban list
+/// Add IP networks or `PlayFab` IDs to the ban list
 ///
 ///
 /// # Errors
@@ -32,10 +32,10 @@ pub enum AddToBanListError {
 pub async fn add_to_ban_list(
     configuration: &configuration::Configuration,
     x_chiv2_server_browser_admin_key: &str,
-    ip_list_request: models::IpListRequest,
+    ban_list_request: models::BanListRequest,
 ) -> Result<AddToBanListResponse, Error<AddToBanListError, models::AddToBanListHeaders>> {
     let p_header_x_chiv2_server_browser_admin_key = x_chiv2_server_browser_admin_key;
-    let p_body_ip_list_request = ip_list_request;
+    let p_body_ban_list_request = ban_list_request;
     let uri_str = format!("{}/api/v1/admin/ban-list", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
     if let Some(ref user_agent) = configuration.user_agent {
@@ -45,7 +45,7 @@ pub async fn add_to_ban_list(
         "X-CHIV2-SERVER-BROWSER-ADMIN-KEY",
         p_header_x_chiv2_server_browser_admin_key.to_string(),
     );
-    req_builder = req_builder.json(&p_body_ip_list_request);
+    req_builder = req_builder.json(&p_body_ban_list_request);
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
@@ -200,6 +200,7 @@ pub type BeginGameJoinChallengeResponse =
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum BeginGameJoinChallengeError {
+    Status403(models::StatusResponse),
     DefaultResponse(models::StatusResponse),
     UnknownValue(serde_json::Value),
 }
@@ -265,7 +266,11 @@ pub async fn begin_game_join_challenge(
         }
     } else {
         let entity = {
-            {
+            if status.as_u16() == 403 {
+                serde_json::from_str(&content)
+                    .ok()
+                    .map(BeginGameJoinChallengeError::Status403)
+            } else {
                 serde_json::from_str(&content)
                     .map(BeginGameJoinChallengeError::DefaultResponse)
                     .or_else(|_| {
@@ -469,7 +474,7 @@ pub enum GetBanListError {
     UnknownValue(serde_json::Value),
 }
 
-/// Get the list of banned IP addresses
+/// Get banned IP networks and `PlayFab` IDs
 ///
 ///
 /// # Errors
@@ -793,13 +798,14 @@ pub type IssueGameAdmissionResponse =
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum IssueGameAdmissionError {
+    Status403(models::StatusResponse),
     DefaultResponse(models::StatusResponse),
     UnknownValue(serde_json::Value),
 }
 
 /// Issue a signed game admission with `PlayFab` account-control verification by default
 ///
-/// Consumes the account-control challenge and, by default, independently reads the claimant's public `PlayFab` commitment.  By default, only `PlayFab` account control is attested. Explicit isolated `--admission-mode self-signed` requires `--game-join-audience URL` and signs self-claimed identities without account-control verification. `--admission-mode disabled` disables issuance. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub (self-claimed in isolated offline mode), are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
+/// Consumes the account-control challenge and, by default, independently reads the claimant's public `PlayFab` commitment.  By default, only `PlayFab` account control is attested. Explicit isolated `--admission-mode self-signed` requires `--game-join-audience URL` and signs self-claimed identities without account-control verification. `--admission-mode disabled` disables issuance. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub (self-claimed in isolated offline mode), are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.  Bans are checked again at issuance. Already issued tickets are not revoked.
 ///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.
@@ -847,7 +853,11 @@ pub async fn issue_game_admission(
         }
     } else {
         let entity = {
-            {
+            if status.as_u16() == 403 {
+                serde_json::from_str(&content)
+                    .ok()
+                    .map(IssueGameAdmissionError::Status403)
+            } else {
                 serde_json::from_str(&content)
                     .map(IssueGameAdmissionError::DefaultResponse)
                     .or_else(|_| {
@@ -1030,7 +1040,7 @@ pub enum RemoveFromBanListError {
     UnknownValue(serde_json::Value),
 }
 
-/// Remove IP addresses from the ban list
+/// Remove IP networks or `PlayFab` IDs from the ban list
 ///
 ///
 /// # Errors
@@ -1038,13 +1048,13 @@ pub enum RemoveFromBanListError {
 pub async fn remove_from_ban_list(
     configuration: &configuration::Configuration,
     x_chiv2_server_browser_admin_key: &str,
-    ip_list_request: models::IpListRequest,
+    ban_list_request: models::BanListRequest,
 ) -> Result<
     RemoveFromBanListResponse,
     Error<RemoveFromBanListError, models::RemoveFromBanListHeaders>,
 > {
     let p_header_x_chiv2_server_browser_admin_key = x_chiv2_server_browser_admin_key;
-    let p_body_ip_list_request = ip_list_request;
+    let p_body_ban_list_request = ban_list_request;
     let uri_str = format!("{}/api/v1/admin/ban-list", configuration.base_path);
     let mut req_builder = configuration
         .client
@@ -1056,7 +1066,7 @@ pub async fn remove_from_ban_list(
         "X-CHIV2-SERVER-BROWSER-ADMIN-KEY",
         p_header_x_chiv2_server_browser_admin_key.to_string(),
     );
-    req_builder = req_builder.json(&p_body_ip_list_request);
+    req_builder = req_builder.json(&p_body_ban_list_request);
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();

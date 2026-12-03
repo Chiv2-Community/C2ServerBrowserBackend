@@ -10,6 +10,7 @@ from typing import Callable
 from uuid import uuid4
 
 from server_browser_models.models import (
+    BanListRequest,
     BanListResponse,
     BanStatusResponse,
     GameJoinChallengeRequest,
@@ -34,6 +35,7 @@ from server_browser_models.response_headers import (
 from server_browser_server.apis.api_v1_api_base import BaseApiV1Api
 from server_browser_server.runtime import ApiResponse, RequestContext
 
+from server_browser_backend.ban_list import BanList, InvalidBanIp
 from server_browser_backend.ip_list import IpList
 from server_browser_backend.iterable_util import find
 from server_browser_backend.models.base_models import (
@@ -73,7 +75,7 @@ class BrowserApi(BaseApiV1Api):
         self,
         *,
         server_list: ServerList,
-        ban_list: IpList,
+        ban_list: BanList,
         verified_list: IpList,
         policy: RequestPolicy,
         show_registered_ips: Callable[[], bool],
@@ -170,7 +172,7 @@ class BrowserApi(BaseApiV1Api):
     def check_banned(
         self, request: RequestContext, ip: IPAddress
     ) -> ApiResponse[BanStatusResponse]:
-        return ApiResponse(BanStatusResponse(banned=self.ban_list.contains(str(ip))))
+        return ApiResponse(BanStatusResponse(banned=self.ban_list.ips.contains(str(ip))))
 
     def register(
         self,
@@ -292,39 +294,52 @@ class BrowserApi(BaseApiV1Api):
     def add_to_ban_list(
         self,
         request: RequestContext,
-        ip_list_request: IpListRequest,
+        ban_list_request: BanListRequest,
         x_chiv2_server_browser_admin_key: str | None,
     ) -> ApiResponse[BanListResponse] | ApiResponse[StatusResponse]:
         return self._change_ban_list(
-            request, ip_list_request, x_chiv2_server_browser_admin_key, remove=False
+            request, ban_list_request, x_chiv2_server_browser_admin_key, remove=False
         )
 
     def remove_from_ban_list(
         self,
         request: RequestContext,
-        ip_list_request: IpListRequest,
+        ban_list_request: BanListRequest,
         x_chiv2_server_browser_admin_key: str | None,
     ) -> ApiResponse[BanListResponse] | ApiResponse[StatusResponse]:
         return self._change_ban_list(
-            request, ip_list_request, x_chiv2_server_browser_admin_key, remove=True
+            request, ban_list_request, x_chiv2_server_browser_admin_key, remove=True
         )
 
     def _change_ban_list(
         self,
         request: RequestContext,
-        body: IpListRequest,
+        body: BanListRequest,
         credential: str | None,
         remove: bool,
     ) -> ApiResponse[BanListResponse] | ApiResponse[StatusResponse]:
         key = credential or ""
-        error = change_ip_list(
-            request, self.ban_list, body.banned_ips, "banned_ips", "ban", key, remove
+        if body.banned_ips is None and body.banned_playfab_ids is None:
+            return status("invalid_request", "banned_ips or banned_playfab_ids is required", 400)
+        ips = body.banned_ips or []
+        accounts = body.banned_playfab_ids or []
+        try:
+            changed = self.ban_list.change_bans(key, ips, accounts, remove=remove)
+        except InvalidBanIp:
+            if not remove:
+                return status("invalid_ip", "Invalid IP address", 400)
+            # Preserve the legacy IP removal response.
+            changed = False
+        except ValueError:
+            return status("invalid_request", "Invalid PlayFab ID", 400)
+        if not changed:
+            logger.warning("Ban-list change denied: invalid admin key requester_ip=%r", get_ip(request))
+            return status("forbidden", "Invalid admin key", 403)
+        logger.info(
+            "Ban list changed action=%s ip_entries=%s playfab_entries=%s requester_ip=%r",
+            "remove" if remove else "add", len(ips), len(accounts), get_ip(request),
         )
-        if error is not None:
-            return error
-        return ApiResponse(
-            BanListResponse(banned_ips=[str(ip) for ip in self.ban_list.get_all(key)])
-        )
+        return self._ban_list_response(key)
 
     def get_ban_list(
         self, request: RequestContext, x_chiv2_server_browser_admin_key: str | None
@@ -336,9 +351,11 @@ class BrowserApi(BaseApiV1Api):
                 get_ip(request),
             )
             return status("forbidden", "Invalid admin key", 403)
-        return ApiResponse(
-            BanListResponse(banned_ips=[str(ip) for ip in self.ban_list.get_all(key)])
-        )
+        return self._ban_list_response(key)
+
+    def _ban_list_response(self, key: str) -> ApiResponse[BanListResponse]:
+        ips, accounts = self.ban_list.snapshot(key)
+        return ApiResponse(BanListResponse(banned_ips=ips, banned_playfab_ids=accounts))
 
     def add_to_verified_list(
         self,

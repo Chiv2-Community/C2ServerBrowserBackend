@@ -16,12 +16,18 @@ use serde::{Deserialize, Serialize};
 pub struct BanListResponse {
     #[serde(rename = "banned_ips")]
     pub banned_ips: Vec<String>,
+    /// Banned `PlayFab` IDs in uppercase. Older servers may omit this field.
+    #[serde(rename = "banned_playfab_ids", skip_serializing_if = "Option::is_none")]
+    pub banned_playfab_ids: Option<Vec<String>>,
 }
 
 impl BanListResponse {
     #[must_use]
     #[allow(clippy::too_many_arguments)]
     pub const fn new(banned_ips: Vec<String>) -> Self {
-        Self { banned_ips }
+        Self {
+            banned_ips,
+            banned_playfab_ids: None,
+        }
     }
 }

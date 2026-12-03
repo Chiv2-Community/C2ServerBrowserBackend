@@ -265,13 +265,13 @@ _ROUTES: dict[str, _RouteHeaders] = {
         'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
         'cache_control': _HeaderField('cache-control', 'string', ('no-store',), _models.NoStore, None),
 
-    }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers', 'cache_control')}),
+    }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers', 'cache_control')}),
     'begin_game_join_challenge': _RouteHeaders(BeginGameJoinChallengeHeaders, {
         'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
         'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
         'cache_control': _HeaderField('cache-control', 'string', ('no-store',), _models.NoStore, None),
 
-    }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers', 'cache_control')}),
+    }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '403': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers', 'cache_control')}),
     'send_swagger': _RouteHeaders(SendSwaggerHeaders, {
         'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
         'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),

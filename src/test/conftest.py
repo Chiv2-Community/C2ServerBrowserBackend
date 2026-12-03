@@ -6,7 +6,9 @@ import pytest
 
 from server_browser_backend.application import Application
 from server_browser_backend.env import show_registered_ips
+from server_browser_backend.ban_list import BanList
 from server_browser_backend.ip_list import IpList
+from server_browser_backend.playfab_id_list import PlayFabIDList
 from server_browser_backend.routes.api_v1 import BrowserApi
 from server_browser_backend.routes.chiv2_compat import CompatibilityApi
 from server_browser_backend.routes.shared import RequestPolicy
@@ -39,10 +41,13 @@ def app_factory(tmp_path, admin_key):
         count += 1
         if server_list is None:
             server_list = ServerList(heartbeat_timeout=65)
-        ban_list = IpList(admin_key, str(directory / "ban_list.txt"))
+        ban_list = BanList(
+            IpList(admin_key, str(directory / "ban_list.txt")),
+            PlayFabIDList(admin_key, str(directory / "playfab_ban_list.txt")),
+        )
         verified_list = IpList(admin_key, str(directory / "verified_list.txt"))
         verified_list.add_all(admin_key, ["127.0.0.1"])
-        policy = RequestPolicy(ban_list, verified_list)
+        policy = RequestPolicy(ban_list.ips, verified_list)
         return Application(
             BrowserApi(
                 server_list=server_list,

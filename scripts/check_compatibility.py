@@ -44,7 +44,7 @@ else:
     app = create_unvalidated_app()
     from server_browser_backend.routes.shared import KEY_HEADER, ADMIN_KEY_HEADER
     server_list = app.browser_api.server_list
-    ban_list = app.browser_api.ban_list
+    ban_list = app.browser_api.ban_list.ips
     key_header, admin_header, admin_key = KEY_HEADER, ADMIN_KEY_HEADER, os.environ["ADMIN_KEY"]
 
 class Clock(datetime):
@@ -199,6 +199,9 @@ def main() -> None:
                 assert expected["body"] == {"status": "error", "message": "An unexpected error occurred.", "context": None}
                 expected["status"] = 403
                 expected["body"] = {"status": "forbidden", "message": "Invalid admin key", "context": None}
+            if not strict and name in {"ban-list:PUT", "ban-list:GET", "ban-list:DELETE"}:
+                assert expected["status"] == 200
+                expected["body"]["banned_playfab_ids"] = []
             if not strict and name == "invalid:local_ip_address":
                 assert expected["body"]["message"] == "Invalid type for key 'local_ip_address'. Got 'NoneType' with value 'None', but expected 'IPAddress'"
                 expected["body"]["message"] = "Invalid type for key 'local_ip_address'. Got 'NoneType' with value 'None', but expected 'str'"

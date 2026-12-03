@@ -252,7 +252,7 @@ async def exercise_python(client, server, admin_key):
         x_chiv2_server_browser_admin_key="wrong",
     )
     assert not (await call("get_ban_list", models.BanListResponse, **admin)).banned_ips
-    bans = models.IpListRequest(banned_ips=["203.0.113.0/24", "2001:db8::/32"])
+    bans = models.BanListRequest(banned_ips=["203.0.113.0/24", "2001:db8::/32"])
     assert (
         len(
             (
@@ -260,7 +260,7 @@ async def exercise_python(client, server, admin_key):
                     "add_to_ban_list",
                     models.BanListResponse,
                     **admin,
-                    ip_list_request=bans,
+                    ban_list_request=bans,
                 )
             ).banned_ips
         )
@@ -273,7 +273,7 @@ async def exercise_python(client, server, admin_key):
             "remove_from_ban_list",
             models.BanListResponse,
             **admin,
-            ip_list_request=bans,
+            ban_list_request=bans,
         )
     ).banned_ips
     assert not (

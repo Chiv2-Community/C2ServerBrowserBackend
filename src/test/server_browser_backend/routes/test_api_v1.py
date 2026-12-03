@@ -612,7 +612,7 @@ def test_change_ip_list(client: TestClient, browser, admin_key, list_name, field
     target = "12.34.56.78"
     if remove:
         prepare_test_state(browser, admin_key, **{attribute: [target]})
-    ip_list = getattr(browser, attribute)
+    ip_list = browser.ban_list.ips if attribute == "ban_list" else browser.verified_list
     before = ip_list.get_all(admin_key).copy()
 
     response = client.request(
@@ -628,6 +628,20 @@ def test_change_ip_list(client: TestClient, browser, admin_key, list_name, field
         expected = before - {network} if remove else before | {network}
         assert {ip_network(ip) for ip in response.json()[field]} == expected
     assert ip_list.get_all(admin_key) == expected
+
+def test_admin_can_add_list_and_remove_playfab_bans(client, admin_key):
+    path = "/api/v1/admin/ban-list"
+    headers = {ADMIN_KEY_HEADER: admin_key}
+    body = {"banned_playfab_ids": ["abc123", "ABC123"]}
+    assert client.put(path, json=body, headers={ADMIN_KEY_HEADER: "wrong"}).status_code == 403
+    added = client.put(path, json=body, headers=headers)
+    assert added.status_code == 200
+    assert added.json()["banned_playfab_ids"] == ["ABC123"]
+    assert client.get(path, headers=headers).json() == added.json()
+    removed = client.request("DELETE", path, json=body, headers=headers)
+    assert removed.status_code == 200
+    assert removed.json()["banned_playfab_ids"] == []
+
 
 def test_is_banned_true(client: TestClient, browser, admin_key):
     ban_target = "12.34.56.78"
