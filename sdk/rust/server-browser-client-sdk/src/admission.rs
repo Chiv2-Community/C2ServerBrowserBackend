@@ -18,7 +18,9 @@ use std::{
 
 const MAX_TOKEN_BYTES: usize = 16384;
 const MAX_KEYS: usize = 8;
-const MAX_REPLAYS: usize = 4096;
+// A 60s ticket lifetime can overlap two issuer rate-limit windows. Include
+// requests already in flight when the first window starts (GameJoinService).
+const MAX_REPLAYS: usize = 2 * 1024 + 8;
 const MAX_KEY_AGE: u64 = 300;
 
 /// Credential-safe rejection; no token or provider claims are retained in errors.
