@@ -94,6 +94,14 @@ async def handle_schema_validation(
     request: Request, error: SchemaValidationError
 ) -> Response:
     log_rejection(request, "request schema validation failed")
+    route_name = getattr(request.scope.get("route"), "name", None)
+    if error.keyword == "anyOf" and route_name in {
+        "add_to_ban_list", "remove_from_ban_list"
+    }:
+        # Keep the missing-list error now that OpenAPI checks presence.
+        return render_response(
+            status("invalid_request", "banned_ips or banned_playfab_ids is required", 400)
+        )
     return render_response(status("invalid_json_body", str(error), 400))
 
 

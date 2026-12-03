@@ -100,7 +100,7 @@ def test_generated_models_cover_every_schema():
             assert {member.value for member in model} == set(schema["enum"])
             assert model.__module__.startswith("server_browser_models.models.")
             continue
-        if "anyOf" in schema:
+        if "anyOf" in schema and all("$ref" in alternative for alternative in schema["anyOf"]):
             assert {candidate.__name__ for candidate in get_args(model)} == {
                 alternative["$ref"].rsplit("/", 1)[1] for alternative in schema["anyOf"]
             }

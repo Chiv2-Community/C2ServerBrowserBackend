@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from server_browser_codegen.generation import copy_resources, load_contract, run_generator
+from server_browser_codegen.generation import copy_resources, load_contract, normalize_presence_anyof, run_generator
 from server_browser_codegen.headers import metadata, normalize_response_headers, operations, rust_source
 
 
@@ -143,6 +143,7 @@ def generate(root: Path, check: bool = False) -> None:
     _, spec = load_contract(root)
     validate_capabilities(spec)
     routes = metadata(spec)
+    normalize_presence_anyof(spec["components"]["schemas"])
     normalize_anyof(spec["components"]["schemas"])
     normalize_text_responses(spec)
     normalize_response_headers(spec, routes)

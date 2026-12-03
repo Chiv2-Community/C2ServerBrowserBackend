@@ -44,7 +44,9 @@ LegacyIPAddress = Annotated[
 
 
 class SchemaValidationError(ValueError):
-    pass
+    def __init__(self, message: str, *, keyword: str | None = None):
+        super().__init__(message)
+        self.keyword = keyword
 
 
 @lru_cache(maxsize=1)
@@ -147,7 +149,7 @@ class WireModel(BaseModel):
             arguments[name] = decoded
         error = next(validator(cls.__name__).iter_errors(value), None)
         if error is not None:
-            raise SchemaValidationError(error.message)
+            raise SchemaValidationError(error.message, keyword=error.validator)
         return cls(**arguments)
 
 

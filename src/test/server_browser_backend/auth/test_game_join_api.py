@@ -1,11 +1,15 @@
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import replace
 from ipaddress import ip_address
+from threading import Event
 from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
 
+from server_browser_backend.auth import game_join
 from server_browser_backend.auth.game_identity import (
     GameIdentityUnavailable,
     InvalidGameCredential,
@@ -157,13 +161,87 @@ def test_account_banned_after_challenge_cannot_get_ticket(joining, browser, admi
         assert browser.ban_list.change_bans(admin_key, [], ["abc123"], remove=False)
         return VerifiedGameIdentity("ABC123")
 
-    if during_read:
-        verifier.verify.side_effect = ban_account
-    else:
-        ban_account()
-
-    assert admission(client, challenge).status_code == 403
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        if during_read:
+            verifier.verify.side_effect = lambda *_: pool.submit(ban_account).result(timeout=5)
+        else:
+            ban_account()
+        assert admission(client, challenge).status_code == 403
     assert verifier.verify.call_count == int(during_read)
+
+
+def test_begin_rechecks_bans_after_early_check(joining, admin_key, monkeypatch):
+    client, service, _, _, _ = joining
+    admit = service._admit
+
+    @contextmanager
+    def publish_ban(*args):
+        with admit(*args):
+            assert service.ban_list.change_bans(admin_key, [], ["abc123"], remove=False)
+            yield
+
+    monkeypatch.setattr(service, "_admit", publish_ban)
+    assert begin(client).status_code == 403
+    assert not service._challenges
+
+
+@pytest.mark.parametrize("phase", ["challenge", "signing"])
+def test_ban_publication_waits_for_final_join_decision(
+    joining, admin_key, monkeypatch, phase,
+):
+    client, service, _, _, _ = joining
+    paused, resume, writer_attempted = Event(), Event(), Event()
+    bans = service.ban_list
+    lock = bans._publication_lock
+
+    class ObservedLock:
+        def __enter__(self):
+            if paused.is_set():
+                assert lock.locked()  # Join must still hold the guard.
+                writer_attempted.set()
+            lock.acquire()
+
+        def __exit__(self, *_):
+            lock.release()
+
+    object.__setattr__(bans, "_publication_lock", ObservedLock())
+    signed = Event()
+    if phase == "challenge":
+        owner, action = game_join, "account_proof"
+        request = lambda: begin(client)
+    else:
+        challenge = begin(client).json()["challenge_id"]
+        owner, action = service.signing, "issue_game_admission"
+        request = lambda: admission(client, challenge)
+    original = getattr(owner, action)
+
+    def pause_publication(*args, **kwargs):
+        paused.set()
+        assert resume.wait(5)
+        result = original(*args, **kwargs)
+        if phase == "signing":
+            signed.set()
+        return result
+
+    monkeypatch.setattr(owner, action, pause_publication)
+    change_entries = bans.playfab_ids.change_entries
+
+    def assert_join_published(*args, **kwargs):
+        assert service._challenges if phase == "challenge" else signed.is_set()
+        return change_entries(*args, **kwargs)
+
+    monkeypatch.setattr(bans.playfab_ids, "change_entries", assert_join_published)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        join = pool.submit(request)
+        try:
+            assert paused.wait(5)
+            ban = pool.submit(bans.change_bans, admin_key, [], ["abc123"], remove=False)
+            assert writer_attempted.wait(5)
+        finally:
+            resume.set()
+        assert join.result(timeout=5).status_code == 200
+        assert ban.result(timeout=5)
+    assert begin(client).status_code == 403
 
 
 def admission(client, challenge):

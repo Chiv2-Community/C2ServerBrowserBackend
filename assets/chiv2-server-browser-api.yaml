@@ -1241,6 +1241,9 @@ components:
     BanListRequest:
       type: object
       description: Supply at least one of `banned_ips` and `banned_playfab_ids`. All entries are validated before writing. Each list is persisted independently.
+      anyOf:
+        - required: [banned_ips]
+        - required: [banned_playfab_ids]
       properties:
         banned_ips:
           type: array
@@ -1250,7 +1253,10 @@ components:
           type: array
           items:
             type: string
-            pattern: '^[0-9A-Fa-f]{1,64}$'
+            minLength: 1
+            maxLength: 64
+            not:
+              pattern: '[^0-9A-Fa-f]'
     VerifiedListResponse:
       type: object
       required:

@@ -643,6 +643,50 @@ def test_admin_can_add_list_and_remove_playfab_bans(client, admin_key):
     assert removed.json()["banned_playfab_ids"] == []
 
 
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+@pytest.mark.parametrize("body,valid", [
+    ({}, False),
+    ({"unknown": []}, False),
+    ({"banned_ips": [], "unknown": {"ignored": True}}, True),
+    ({"banned_playfab_ids": []}, True),
+    ({"banned_ips": ["192.0.2.1"], "banned_playfab_ids": ["a", "F" * 64]}, True),
+    ({"banned_ips": [], "banned_playfab_ids": ["abc\n"]}, False),
+    ({"banned_playfab_ids": [""]}, False),
+    ({"banned_playfab_ids": ["A" * 65]}, False),
+    ({"banned_ips": [], "banned_playfab_ids": "abc"}, False),
+    ({"banned_ips": [], "banned_playfab_ids": [123]}, False),
+    ({"banned_ips": [123], "banned_playfab_ids": []}, False),
+    ({"banned_ips": None, "banned_playfab_ids": []}, False),
+])
+def test_ban_list_wire_contract(client, admin_key, method, body, valid):
+    from server_browser_models.runtime import validator
+
+    assert validator("BanListRequest").is_valid(body) == valid
+    path = "/api/v1/admin/ban-list"
+    headers = {ADMIN_KEY_HEADER: admin_key}
+    before = client.get(path, headers=headers).json()
+    response = client.request(method, path, json=body, headers=headers)
+    assert response.status_code == (200 if valid else 400)
+    if not valid:
+        assert client.get(path, headers=headers).json() == before
+    if not ({"banned_ips", "banned_playfab_ids"} & body.keys()):
+        assert response.json()["status"] == "invalid_request"
+
+
+@pytest.mark.parametrize("method,code,error", [
+    ("PUT", 400, "invalid_ip"),
+    ("DELETE", 403, "forbidden"),
+])
+def test_ban_list_legacy_invalid_ip_error(client, admin_key, method, code, error):
+    response = client.request(
+        method, "/api/v1/admin/ban-list",
+        json={"banned_ips": ["not-an-ip"]},
+        headers={ADMIN_KEY_HEADER: admin_key},
+    )
+    assert response.status_code == code
+    assert response.json()["status"] == error
+
+
 def test_is_banned_true(client: TestClient, browser, admin_key):
     ban_target = "12.34.56.78"
     prepare_test_state(browser, admin_key, ban_list=[ban_target])
