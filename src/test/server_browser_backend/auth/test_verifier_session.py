@@ -135,7 +135,7 @@ def test_explicit_session_rejection_relogs_and_retries_read_once(code, name):
     verifier = PlayFabIdentityVerifier(session)
     verifier._opener = Mock()
     verifier._opener.open.side_effect = [failure(code, name), response()]
-    assert verifier._call("GetUserData", {"Keys": ["UnchainedJoin_v1"]}) == {"Data": {}}
+    assert verifier._get_user_data("ABC") == {"Data": {}}
     requests = [call.args[0] for call in verifier._opener.open.call_args_list]
     assert [request.get_header("X-authorization") for request in requests] == [
         "old-session",
@@ -150,9 +150,9 @@ def test_repeated_session_rejection_fails_closed_and_cools_down():
     verifier._opener = Mock()
     verifier._opener.open.side_effect = [failure(), failure()]
     with pytest.raises(GameIdentityUnavailable):
-        verifier._call("GetUserData", {})
+        verifier._get_user_data("ABC")
     with pytest.raises(GameIdentityUnavailable):
-        verifier._call("GetUserData", {})
+        verifier._get_user_data("ABC")
     assert verifier._opener.open.call_count == acquire.call_count == 2
     assert session._ticket is None
 
@@ -175,7 +175,7 @@ def test_outages_and_title_policy_do_not_trigger_relogin(error):
     verifier._opener = Mock()
     verifier._opener.open.side_effect = error
     with pytest.raises(GameIdentityUnavailable):
-        verifier._call("GetUserData", {})
+        verifier._get_user_data("ABC")
     acquire.assert_called_once()
     verifier._opener.open.assert_called_once()
 
@@ -186,7 +186,7 @@ def test_expired_ticket_is_not_reused_when_relogin_fails():
     verifier._opener = Mock()
     verifier._opener.open.side_effect = failure()
     with pytest.raises(GameIdentityUnavailable):
-        verifier._call("GetUserData", {})
+        verifier._get_user_data("ABC")
     assert session._ticket is None
     verifier._opener.open.assert_called_once()
     assert acquire.call_count == 2

@@ -2,27 +2,25 @@
 
 from __future__ import annotations
 
-import threading
-import time
 import hashlib
 import hmac
 import re
 import secrets
+import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from ipaddress import ip_address, IPv4Address, IPv6Address
 from typing import Iterator
 
 from server_browser_backend.auth.game_identity import (
+    InvalidGameCredential,
     PlayFabIdentityVerifier,
     VerifiedGameIdentity,
 )
+from server_browser_backend.auth.signing import SigningKeys, validate_admission_issuer
 from server_browser_backend.ip_address import canonical_address
-from server_browser_backend.server_list import ServerList
-from server_browser_backend.server_list import InvalidJoinRegistration
-from server_browser_backend.auth.game_identity import InvalidGameCredential
-from server_browser_backend.auth.game_identity import GameIdentityUnavailable
-from server_browser_backend.auth.signing import SigningKeys
+from server_browser_backend.server_list import InvalidJoinRegistration, ServerList
 
 
 def account_proof(
@@ -70,13 +68,12 @@ class GameJoinService:
         verifier: PlayFabIdentityVerifier | None,
         audience: str,
         *,
-        signing: SigningKeys | None = None,
+        signing: SigningKeys,
     ):
         self.registry = registry
         self.verifier = verifier
         self.signing = signing
-        if not audience or len(audience) > 2048 or "\0" in audience:
-            raise ValueError("Invalid game join audience")
+        validate_admission_issuer(audience)
         self.audience = audience
         self.clock = time.time
         # Like the registry, pending challenges are process-local. Restart loses
@@ -102,7 +99,7 @@ class GameJoinService:
             count = self._requests.get(key, 0)
             if (
                 self._total >= 1024
-                or count >= (120 if operation == "redeem" else 12)
+                or count >= 12
                 or not self._slots.acquire(blocking=False)
             ):
                 raise GameJoinRateLimited()
@@ -178,10 +175,6 @@ class GameJoinService:
     def issue_admission(
         self, source: str, challenge_id: str, secret: str
     ) -> tuple[str, str, int]:
-        signing = self.signing
-        if signing is None:
-            raise GameIdentityUnavailable("Signed game admissions are disabled")
-
         source_ip = canonical_address(ip_address(source))
         with self._admit(str(source_ip), "issue"):
             with self._lock:
@@ -224,7 +217,7 @@ class GameJoinService:
                             "Account-control challenge rejected"
                         )
                     del self._challenges[challenge_id]
-                ticket, expires = signing.issue_game_admission(
+                ticket, expires = self.signing.issue_game_admission(
                     issuer=self.audience,
                     server_id=challenge.server_id,
                     playfab_id=identity.playfab_id,
