@@ -149,7 +149,7 @@ def test_approval_budget_at_http_boundary(tmp_path, monkeypatch, phase, cached):
     monkeypatch.setattr(bootstrap, "_display_qr", display)
     login = AsyncMock(
         return_value={
-            "PlayFabId": "ABC",
+            "PlayFabId": "DEF",
             "SessionTicket": "private-session",
             "SteamRefreshToken": "private-rotated",
         }
@@ -158,7 +158,9 @@ def test_approval_budget_at_http_boundary(tmp_path, monkeypatch, phase, cached):
     if phase == "approved":
         bootstrap.bootstrap(1)
         login.assert_awaited_once_with("private-refresh")
-        assert read_credentials(path)["steam_access_token"] == "private-access"
+        saved = read_credentials(path)
+        assert saved["playfab_id"] == "DEF"
+        assert saved["steam_access_token"] == "private-access"
     else:
         error = KeyboardInterrupt if phase == "cancel" else SessionUnavailable
         with pytest.raises(error):
@@ -186,12 +188,20 @@ def test_unexpected_qr_urls_are_rejected(url):
 
 
 @pytest.mark.parametrize("accepted", [False, True])
+@pytest.mark.parametrize("existing", [False, True])
 def test_bootstrap_saves_tokens_only_for_expected_account(
-    tmp_path, monkeypatch, accepted, capsys
+    tmp_path, monkeypatch, accepted, existing, capsys
 ):
     path = tmp_path / "session.json"
     monkeypatch.setenv("STEAM_SESSION_FILE", str(path))
     monkeypatch.setenv("GAME_JOIN_VERIFIER_PLAYFAB_ID", "ABC")
+    if existing:
+        write_credentials(path, {
+            "version": 1, "playfab_id": "123", "steam_refresh_token": "old-refresh",
+            "steam_access_token": "old-access", "playfab_session_ticket": "old-session",
+            "updated_at": 1,
+        })
+        original = path.read_bytes()
     monkeypatch.setattr(
         bootstrap,
         "_qr_tokens",
@@ -211,13 +221,17 @@ def test_bootstrap_saves_tokens_only_for_expected_account(
     if accepted:
         bootstrap.bootstrap(30)
         value = read_credentials(path)
+        assert value["playfab_id"] == "ABC"
         assert value["steam_refresh_token"] == "private-rotated"
         assert value["steam_access_token"] == "private-access"
         assert value["playfab_session_ticket"] == "private-session"
     else:
         with pytest.raises(SessionUnavailable):
             bootstrap.bootstrap(30)
-        assert not path.exists()
+        if existing:
+            assert path.read_bytes() == original
+        else:
+            assert not path.exists()
     login.assert_awaited_once_with("private-refresh")
     assert "private-" not in capsys.readouterr().out
 
@@ -236,3 +250,26 @@ def test_bootstrap_approval_failure_creates_no_file(tmp_path, monkeypatch):
         bootstrap.bootstrap(30)
     login.assert_not_called()
     assert not path.exists()
+
+
+def test_concurrent_first_bootstrap_preserves_first_publication(tmp_path, monkeypatch):
+    path = tmp_path / "session.json"
+    monkeypatch.setenv("STEAM_SESSION_FILE", str(path))
+    monkeypatch.delenv("GAME_JOIN_VERIFIER_PLAYFAB_ID", raising=False)
+    winner = {
+        "version": 1, "playfab_id": "ABC", "steam_refresh_token": "winner-refresh",
+        "steam_access_token": "winner-access", "playfab_session_ticket": "winner-session",
+        "updated_at": 1,
+    }
+
+    def approve(timeout):
+        write_credentials(path, winner)
+        return {"refresh_token": "other-refresh", "access_token": "other-access"}
+
+    monkeypatch.setattr(bootstrap, "_qr_tokens", approve)
+    monkeypatch.setattr(bootstrap, "_login", AsyncMock(return_value={
+        "PlayFabId": "DEF", "SessionTicket": "other-session", "SteamRefreshToken": "rotated",
+    }))
+    with pytest.raises(SessionUnavailable):
+        bootstrap.bootstrap(30)
+    assert read_credentials(path) == winner

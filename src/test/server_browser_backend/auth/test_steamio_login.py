@@ -38,7 +38,9 @@ def test_token_file_is_private_bounded_and_not_a_symlink(tmp_path):
         with pytest.raises(SessionUnavailable):
             steamio_login._read_token(path)
     path.chmod(0o600)
-    for content in ("", "x" * 16385, "token with whitespace"):
+    path.write_bytes(b"x" * 16384)
+    assert steamio_login._read_token(path) == "x" * 16384
+    for content in ("", "x" * 16385, "x" * 16384 + "\n", "token with whitespace", "x\0y", "x\x7fy", "é"):
         path.write_text(content)
         with pytest.raises(SessionUnavailable):
             steamio_login._read_token(path)

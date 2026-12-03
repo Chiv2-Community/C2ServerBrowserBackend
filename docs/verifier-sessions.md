@@ -28,9 +28,14 @@ After approval, the command acquires a PlayFab session and atomically writes:
 - Session creation time for renewal scheduling.
 
 The file is owned by the process user and has mode `0600`. Nothing is saved
-before approval and successful PlayFab exchange. Existing credentials are not
-replaced on failure or when a different PlayFab account is approved.
-`GAME_JOIN_VERIFIER_PLAYFAB_ID` can pin the account during first bootstrap.
+before approval and successful PlayFab exchange. A failed login leaves existing
+credentials intact. If two first logins overlap, only one creates the file.
+
+To switch accounts, run the QR command again and approve the new account.
+If `GAME_JOIN_VERIFIER_PLAYFAB_ID` is set, update it to the new ID or unset it
+for both the command and the backend. Restart the backend after switching:
+it caches its session and expected account at startup. An in-flight renewal
+cannot overwrite the newly approved credentials.
 
 Keep this file outside source control, logs, and container images. The default
 location is `$CONFIG_DIR/verifier-session.json`, or `config/verifier-session.json`

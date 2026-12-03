@@ -18,6 +18,12 @@ from server_browser_backend.auth.verifier_session import (
 _MAX_SESSION_BYTES = 65536
 
 
+def validate_steam_token(token: object) -> str:
+    if not isinstance(token, str) or not re.fullmatch(r"[!-~]{1,16384}", token):
+        raise SessionUnavailable()
+    return token
+
+
 def session_file() -> Path:
     return Path(
         os.environ.get(
@@ -41,13 +47,7 @@ def validate_credentials(value: object) -> dict:
     ):
         raise SessionUnavailable()
     for name in ("steam_refresh_token", "steam_access_token"):
-        token = value.get(name)
-        if (
-            not isinstance(token, str)
-            or not 0 < len(token) <= 16384
-            or any(not 33 <= ord(char) <= 126 for char in token)
-        ):
-            raise SessionUnavailable()
+        validate_steam_token(value.get(name))
     return value
 
 
@@ -75,7 +75,9 @@ def read_credentials(path: Path) -> dict:
         raise SessionUnavailable() from None
 
 
-def write_credentials(path: Path, value: dict) -> None:
+def write_credentials(
+    path: Path, value: dict, *, create_only: bool = False, renewing: dict | None = None
+) -> None:
     raw = json.dumps(validate_credentials(value)).encode("utf-8")
     if len(raw) > _MAX_SESSION_BYTES:
         raise SessionUnavailable()
@@ -83,15 +85,32 @@ def write_credentials(path: Path, value: dict) -> None:
     directory = path.parent.stat()
     if directory.st_mode & 0o022:
         raise SessionUnavailable()
-    if path.exists() or path.is_symlink():
-        read_credentials(path)
+    replace = not create_only and (path.exists() or path.is_symlink())
     fd, temporary = tempfile.mkstemp(prefix=".verifier-session-", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as output:
             output.write(raw)
             output.flush()
             os.fsync(output.fileno())
-        os.replace(temporary, path)
+        if replace or renewing is not None:
+            # The credential inode changes on replacement. Lock its stable
+            # directory across the snapshot check and rename, not during login.
+            import fcntl
+
+            dir_fd = os.open(path.parent, os.O_DIRECTORY | os.O_RDONLY)
+            try:
+                fcntl.flock(dir_fd, fcntl.LOCK_EX)
+                current = read_credentials(path)
+                if renewing is not None and current != renewing:
+                    raise SessionUnavailable()
+                os.replace(temporary, path)
+            finally:
+                os.close(dir_fd)
+        else:
+            try:
+                os.link(temporary, path)
+            except FileExistsError:
+                raise SessionUnavailable() from None
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

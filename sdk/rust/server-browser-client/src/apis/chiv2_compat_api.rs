@@ -47,8 +47,9 @@ pub async fn get_motd(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -124,8 +125,9 @@ pub async fn playfab_client_matchmake(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -204,8 +206,9 @@ pub async fn tbio_get_servers(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()

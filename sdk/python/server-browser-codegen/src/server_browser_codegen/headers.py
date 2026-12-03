@@ -80,6 +80,8 @@ def field_name(wire: str) -> str:
 def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
     """Validate and resolve one declaration without retaining mutable schemas."""
     header, _ = resolve(spec, header)
+    if header.get("required"):
+        raise ValueError(f"Required response headers are unsupported: {wire}")
     if set(header) - {"description", "schema", "required", "deprecated", "style", "explode", "example", "examples"}:
         raise ValueError(f"Unsupported response header declaration: {wire}")
     if header.get("style", "simple") != "simple" or header.get("explode", False):

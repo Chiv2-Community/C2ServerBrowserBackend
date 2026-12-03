@@ -43,32 +43,32 @@ def _configured_verifier_session() -> str | ManagedVerifierSession:
     library = environ.get("GAME_JOIN_VERIFIER_STEAM_LIBRARY")
     token_file = environ.get("GAME_JOIN_VERIFIER_STEAM_REFRESH_TOKEN_FILE")
     verifier_id = environ.get("GAME_JOIN_VERIFIER_PLAYFAB_ID")
-    refresh_seconds = float(environ.get("GAME_JOIN_VERIFIER_REFRESH_SECONDS", "3600"))
     if environ.get("STEAM_SESSION_FILE") and (static or library or token_file):
         raise ValueError(
             "Configure either STEAM_SESSION_FILE or another verifier provider"
         )
     if library and token_file:
         raise ValueError("Configure either native Steam or headless steamio login")
-    if library or token_file:
-        if not verifier_id or static:
+    if static:
+        if library or token_file:
+            raise ValueError("Managed login requires a PlayFab ID and no static session")
+        if verifier_id or not valid_session(static):
             raise ValueError(
-                "Managed login requires a PlayFab ID and no static session"
+                "A static verifier session must be valid and not use a managed account ID"
             )
+        return static
+    interval = environ.get("GAME_JOIN_VERIFIER_REFRESH_SECONDS", "3600")
+    if library or token_file:
+        if not verifier_id:
+            raise ValueError("Managed login requires a PlayFab ID")
         return ManagedVerifierSession(
             (
                 SteamioSessionLogin(Path(token_file), verifier_id)
                 if token_file
                 else SteamSessionLogin(Path(library or ""), verifier_id)
             ),
-            refresh_seconds=refresh_seconds,
+            refresh_seconds=float(interval),
         )
-    if static:
-        if verifier_id or not valid_session(static):
-            raise ValueError(
-                "A static verifier session must be valid and not use a managed account ID"
-            )
-        return static
     try:
         path = session_file()
         saved = read_credentials(path)
@@ -76,7 +76,7 @@ def _configured_verifier_session() -> str | ManagedVerifierSession:
             raise SessionUnavailable()
         return ManagedVerifierSession(
             SteamioSessionLogin(path, saved["playfab_id"], stored_session=True),
-            refresh_seconds=refresh_seconds,
+            refresh_seconds=float(interval),
             initial_ticket=saved["playfab_session_ticket"],
             initial_age=max(0, time.time() - saved["updated_at"]),
         )

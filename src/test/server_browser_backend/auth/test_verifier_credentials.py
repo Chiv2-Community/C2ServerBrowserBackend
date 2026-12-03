@@ -38,6 +38,25 @@ def test_private_atomic_session_storage(saved_session):
     assert list(path.parent.glob(".verifier-session-*")) == []
 
 
+def test_first_publication_cannot_be_clobbered(saved_session, monkeypatch):
+    saved, winner = saved_session
+    path = saved.with_name("new-session")
+    fsync = os.fsync
+
+    def publish_competitor(fd):
+        fsync(fd)
+        # Both writers started with no destination. Publish the competitor after
+        # this writer finished its private inode but before it publishes.
+        monkeypatch.setattr(os, "fsync", fsync)
+        write_credentials(path, winner)
+
+    monkeypatch.setattr(os, "fsync", publish_competitor)
+    with pytest.raises(SessionUnavailable):
+        write_credentials(path, {**winner, "playfab_id": "DEF"})
+    assert read_credentials(path) == winner
+    assert not list(path.parent.glob(".verifier-session-*"))
+
+
 def test_oversized_encoded_update_preserves_saved_session(saved_session):
     path, value = saved_session
     escaped_token = '"' * 16384
@@ -128,6 +147,23 @@ def startup_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
     monkeypatch.setenv("ADMIN_KEY", "test-admin")
     monkeypatch.setenv("GAME_JOIN_AUDIENCE", "https://browser.example")
+
+
+def test_stale_renewal_cannot_revert_account_switch(saved_session, monkeypatch):
+    path, original = saved_session
+    switched = {**original, "playfab_id": "DEF", "steam_refresh_token": "new-refresh",
+                "playfab_session_ticket": "new-session"}
+
+    async def login(token):
+        assert token == original["steam_refresh_token"]
+        write_credentials(path, switched)
+        return {"PlayFabId": original["playfab_id"], "SessionTicket": "late-session",
+                "SteamRefreshToken": "late-token"}
+
+    monkeypatch.setattr(steamio_login, "_login", login)
+    with pytest.raises(SessionUnavailable):
+        asyncio.run(steamio_login._stored_login(path))
+    assert read_credentials(path) == switched
 
 
 def test_default_startup_requires_a_session(startup_environment):

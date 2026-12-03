@@ -255,3 +255,10 @@ def test_unsupported_header_schemas_fail_explicitly(schema):
     spec["components"]["headers"]["Policy"] = {"schema": schema}
     with pytest.raises(ValueError, match="[Hh]eader"):
         metadata(spec)
+
+
+def test_required_response_header_fails_explicitly():
+    spec = varied_spec()
+    spec["components"]["headers"]["Policy"]["required"] = True
+    with pytest.raises(ValueError, match="Required response headers"):
+        metadata(spec)

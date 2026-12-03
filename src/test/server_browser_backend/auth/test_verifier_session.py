@@ -304,6 +304,14 @@ def test_backend_acquires_native_session_at_startup(backend_configuration, monke
     assert session._ticket == "managed-session"
 
 
+def test_static_session_ignores_refresh_interval(backend_configuration, monkeypatch):
+    from server_browser_backend.main import _configured_verifier_session
+
+    monkeypatch.setenv("GAME_JOIN_VERIFIER_SESSION_TICKET", "static")
+    monkeypatch.setenv("GAME_JOIN_VERIFIER_REFRESH_SECONDS", "unused")
+    assert _configured_verifier_session() == "static"
+
+
 @pytest.mark.parametrize(
     "settings",
     [

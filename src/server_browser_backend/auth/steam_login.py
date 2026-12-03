@@ -24,21 +24,28 @@ from server_browser_backend.auth.verifier_session import (
 )
 
 
-class SteamSessionLogin:
-    def __init__(self, library: Path, playfab_id: str):
-        if not library.is_absolute() or not library.is_file():
-            raise ValueError("Verifier Steam library must be an existing absolute path")
+class _ChildSessionLogin:
+    def __init__(
+        self, module: str, source: Path, playfab_id: str, *extra_args: str
+    ):
+        if not source.is_absolute() or not source.is_file():
+            raise ValueError("Verifier source must be an existing absolute path")
         if re.fullmatch(r"[0-9A-Fa-f]{1,64}", playfab_id) is None:
             raise ValueError("Invalid verifier PlayFab ID")
-        self._library = library
+        self._module = module
+        self._source = source
+        self._extra_args = extra_args
         self._playfab_id = playfab_id.upper()
 
     def __call__(self) -> str:
         return _session_from_child(
-            "server_browser_backend.auth.steam_login",
-            self._library,
-            self._playfab_id,
+            self._module, self._source, self._playfab_id, extra_args=self._extra_args,
         )
+
+
+class SteamSessionLogin(_ChildSessionLogin):
+    def __init__(self, library: Path, playfab_id: str):
+        super().__init__(__name__, library, playfab_id)
 
 
 def _session_from_child(

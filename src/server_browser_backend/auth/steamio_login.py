@@ -6,49 +6,34 @@ import argparse
 import asyncio
 import json
 import logging
-import re
 import sys
 import time
 from pathlib import Path
 
 from server_browser_backend.auth.steam_login import (
     _exchange_ticket,
-    _session_from_child,
+    _ChildSessionLogin,
 )
 from server_browser_backend.auth.verifier_session import SessionUnavailable
 from server_browser_backend.auth.verifier_credentials import (
     read_credentials,
     read_private_bytes,
+    validate_steam_token,
     write_credentials,
 )
 
 
-class SteamioSessionLogin:
+class SteamioSessionLogin(_ChildSessionLogin):
     def __init__(
         self, token_file: Path, playfab_id: str, *, stored_session: bool = False
     ):
-        if not token_file.is_absolute() or not token_file.is_file():
-            raise ValueError("Verifier token file must be an existing absolute path")
-        if re.fullmatch(r"[0-9A-Fa-f]{1,64}", playfab_id) is None:
-            raise ValueError("Invalid verifier PlayFab ID")
-        self._token_file = token_file
-        self._playfab_id = playfab_id.upper()
-        self._stored_session = stored_session
-
-    def __call__(self) -> str:
-        return _session_from_child(
-            "server_browser_backend.auth.steamio_login",
-            self._token_file,
-            self._playfab_id,
-            extra_args=("--stored-session",) if self._stored_session else (),
-        )
+        args = ("--stored-session",) if stored_session else ()
+        super().__init__(__name__, token_file, playfab_id, *args)
 
 
 def _read_token(path: Path) -> str:
-    token = read_private_bytes(path, 16384).decode("ascii").strip()
-    if not token or any(c.isspace() for c in token):
-        raise SessionUnavailable()
-    return token
+    raw = read_private_bytes(path, 16384).strip()
+    return validate_steam_token(raw.decode("latin-1"))
 
 
 async def _login(token: str) -> dict:
@@ -102,6 +87,7 @@ async def _stored_login(path: Path) -> dict:
             "playfab_session_ticket": value["SessionTicket"],
             "updated_at": time.time(),
         },
+        renewing=saved,
     )
     return value
 

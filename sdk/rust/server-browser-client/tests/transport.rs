@@ -156,6 +156,33 @@ async fn injected_client_preserves_explicit_redirect_policy() {
 }
 
 #[tokio::test]
+async fn invalid_policy_occurrence_falls_back_and_preserves_raw_duplicates() {
+    let server = TestServer::new(
+        404,
+        "X-PlayFab-Validation: disabled\r\nX-PlayFab-Validation: é\r\n".into(),
+        "{}".into(),
+    )
+    .await;
+    let Err(Error::ResponseError(response)) =
+        api_v1_api::heartbeat(&server.configuration(), "key", "id").await
+    else {
+        panic!("expected HTTP error");
+    };
+    assert_eq!(
+        response.headers.play_fab_validation,
+        Some(server_browser_models::PlayFabValidation::Enabled)
+    );
+    let raw: Vec<_> = response
+        .raw_headers
+        .get_all("x-playfab-validation")
+        .iter()
+        .map(reqwest::header::HeaderValue::as_bytes)
+        .collect();
+    assert_eq!(raw, [b"disabled".as_slice(), "é".as_bytes()]);
+    server.worker.await.unwrap();
+}
+
+#[tokio::test]
 async fn heartbeat_errors_decode_by_status_and_preserve_fallbacks() {
     use api_v1_api::HeartbeatError;
 

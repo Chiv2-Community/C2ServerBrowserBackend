@@ -129,11 +129,9 @@ def _qr_tokens(timeout: float) -> dict:
 def bootstrap(timeout: float) -> None:
     path = session_file()
     expected_id = os.environ.get("GAME_JOIN_VERIFIER_PLAYFAB_ID")
-    if path.exists() or path.is_symlink():
-        existing_id = read_credentials(path)["playfab_id"]
-        if expected_id and expected_id.upper() != existing_id:
-            raise SessionUnavailable()
-        expected_id = existing_id
+    existing = path.exists() or path.is_symlink()
+    if existing:
+        read_credentials(path)
     tokens = _qr_tokens(timeout)
     print("Steam approved. Acquiring the verifier session...")
     session = asyncio.run(_login(tokens["refresh_token"]))
@@ -149,6 +147,7 @@ def bootstrap(timeout: float) -> None:
             "playfab_session_ticket": session["SessionTicket"],
             "updated_at": time.time(),
         },
+        create_only=not existing,
     )
     print("Verifier session saved. The backend can now use this credential file.")
 

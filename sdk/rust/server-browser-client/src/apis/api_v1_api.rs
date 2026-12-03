@@ -54,8 +54,9 @@ pub async fn add_to_ban_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -146,8 +147,9 @@ pub async fn add_to_verified_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -232,8 +234,9 @@ pub async fn begin_game_join_challenge(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -319,8 +322,9 @@ pub async fn check_banned(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -403,8 +407,9 @@ pub async fn delete_server(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -491,8 +496,9 @@ pub async fn get_ban_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -562,8 +568,9 @@ pub async fn get_servers(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -636,8 +643,9 @@ pub async fn get_verified_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -726,8 +734,9 @@ pub async fn heartbeat(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -818,8 +827,9 @@ pub async fn issue_game_admission(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -887,8 +897,9 @@ pub async fn jwks(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -962,8 +973,9 @@ pub async fn register(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -1053,8 +1065,9 @@ pub async fn remove_from_ban_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -1147,8 +1160,9 @@ pub async fn remove_from_verified_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -1224,8 +1238,9 @@ pub async fn send_swagger(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
@@ -1329,8 +1344,9 @@ pub async fn update(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0"))
-            .collect()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
     });
     let content_type = resp
         .headers()
