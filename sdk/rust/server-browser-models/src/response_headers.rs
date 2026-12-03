@@ -17,6 +17,7 @@ fn decode<T: serde::de::DeserializeOwned>(
                 serde::de::value::StrDeserializer::<serde::de::value::Error>::new(text),
             )
             .ok(),
+            "boolean" if !matches!(text, "true" | "false") => None,
             // serde_json classifies -0 as floating point. Normalize only the
             // integer token, allowing the same surrounding whitespace as JSON.
             "integer" if text.trim_matches([' ', '\t', '\r', '\n']) == "-0" => {

@@ -67,7 +67,7 @@ impl std::fmt::Display for {{{classname}}} {
         match self {
             {{#allowableValues}}
             {{#enumVars}}
-            Self::{{{name}}} => write!(f, "{{{value}}}"),
+            Self::{{{name}}} => f.write_str("{{{value}}}"),
             {{/enumVars}}
             {{/allowableValues}}
         }

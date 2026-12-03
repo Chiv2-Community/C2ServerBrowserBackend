@@ -21,7 +21,7 @@ pub enum NoStore {
 impl std::fmt::Display for NoStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NoStore => write!(f, "no-store"),
+            Self::NoStore => f.write_str("no-store"),
         }
     }
 }

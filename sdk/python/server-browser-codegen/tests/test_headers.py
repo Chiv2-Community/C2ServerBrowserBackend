@@ -9,7 +9,9 @@ from types import ModuleType
 
 import httpx
 import pytest
+import yaml
 
+from server_browser_codegen import generation, rust
 from server_browser_codegen.headers import metadata, python_source, rust_source
 from server_browser_models.models import PlayFabValidation
 from server_browser_client.runtime import decode_response
@@ -22,7 +24,7 @@ def varied_spec():
                 "200": {"$ref": "#/components/responses/Alias"},
                 "204": {"description": "empty"},
                 "400": {"headers": {"X-Count": {"schema": {"type": "integer"}}}},
-                "default": {"headers": {"X-Retry": {"schema": {"type": "boolean"}}}},
+                "default": {"headers": {"X-Retry": {"schema": {"type": "boolean", "default": True}}}},
             }}},
             "/two": {"post": {"operationId": "two", "responses": {
                 "201": {"headers": {
@@ -79,7 +81,8 @@ def test_varied_routes_statuses_and_aliases(monkeypatch):
         raw_policy = httpx.Headers([("X-Policy", value) for value in values])
         assert module.decode("one", 200, raw_policy.get_list).policy == PlayFabValidation.ENABLED
     assert module.decode("one", 400, httpx.Headers({"X-Count": "1,2"}).get_list).count is None
-    assert module.decode("one", 503, httpx.Headers({"X-Retry": "true,false"}).get_list).retry is None
+    for token, expected in [("false", False), (" false", True), ("false\t", True), ("true,false", True)]:
+        assert module.decode("one", 503, httpx.Headers({"X-Retry": token}).get_list).retry is expected
     assert python_source(spec) == python_source(spec)
     rust = rust_source(spec)
     assert rust == rust_source(spec)
@@ -197,21 +200,33 @@ def test_server_encoder_uses_shared_alias_and_status_metadata(monkeypatch):
 
 
 def test_rust_varied_headers_compile_and_decode(tmp_path):
+    _, contract = generation.load_contract(Path(__file__).resolve().parents[4])
+    contract["components"]["schemas"]["PlayFabValidation"]["enum"].extend(
+        ["mode{one}", r'mode"two\end']
+    )
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets/chiv2-server-browser-api.yaml").write_text(yaml.safe_dump(contract))
+    rust.generate(tmp_path)
     fixture = Path(__file__).parent / "fixtures/headers"
     for name in ("Cargo.toml", "Cargo.lock"):
         shutil.copyfile(fixture / name, tmp_path / name)
     (tmp_path / "src").mkdir()
-    (tmp_path / "src/response_headers.rs").write_text(rust_source(varied_spec()))
+    spec = varied_spec()
+    spec["components"]["schemas"]["PlayFabValidation"] = contract["components"]["schemas"]["PlayFabValidation"]
+    (tmp_path / "src/response_headers.rs").write_text(rust_source(spec))
     (tmp_path / "src/lib.rs").write_text('''
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-pub enum PlayFabValidation {
-    #[serde(rename = "disabled")] Disabled,
-    #[serde(rename = "enabled")] Enabled,
-}
+#[path = "../sdk/rust/server-browser-models/src/models/play_fab_validation.rs"]
+mod models;
+pub use models::PlayFabValidation;
 mod response_headers;
 pub use response_headers::*;
 #[test]
 fn status_and_types() {
+    for wire in ["mode{one}", r#"mode"two\\end"#] {
+        let policy = OneHeaders::from_headers(200, |_| vec![wire]).policy.unwrap();
+        assert_eq!(policy.to_string(), wire);
+        assert_eq!(serde_json::to_value(policy).unwrap(), wire);
+    }
     let success = OneHeaders::from_headers(200, |_| vec!["disabled".into()]);
     assert_eq!(success.policy, Some(PlayFabValidation::Disabled));
     assert_eq!(success.count, None);
@@ -260,7 +275,9 @@ fn status_and_types() {
     let duplicated = TwoHeaders::from_headers(201, |_| vec!["abc".into(), "def".into()]);
     assert_eq!(duplicated.etag, None);
     assert_eq!(OneHeaders::from_headers(400, |_| vec!["1,2".into()]).count, None);
-    assert_eq!(OneHeaders::from_headers(503, |_| vec!["true,false".into()]).retry, None);
+    for (token, expected) in [("false", false), (" false", true), ("false\\t", true), ("true,false", true)] {
+        assert_eq!(OneHeaders::from_headers(503, |_| vec![token]).retry, Some(expected));
+    }
     for raw in [vec![], vec!["disabled", "disabled"], vec!["disabled", "enabled"], vec!["unknown"], vec!["disabled,enabled"], vec!["disabled "]] {
         let parsed = OneHeaders::from_headers(200, |_| raw.iter().map(|s| (*s).into()).collect());
         assert_eq!(parsed.policy, Some(PlayFabValidation::Enabled));
