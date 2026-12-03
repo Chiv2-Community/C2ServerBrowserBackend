@@ -70,6 +70,10 @@ typed response unions, including declared error responses.
   or `None` for an unexpected status or content type.
 - `result.status`, `result.headers`, and `result.response` retain HTTP metadata
   and the full HTTPX response. HTTP errors are returned, not implicitly raised.
+- `result.typed_headers` has the operation-specific shared dataclass type,
+  e.g. `GetServersHeaders` from `server_browser_models.response_headers`:
+  `policy = client.get_servers().typed_headers.play_fab_validation`.
+  Header structures are HTTP metadata, never JSON body fields.
 - Malformed declared JSON responses raise `ClientDecodeError` carrying the raw
   response. HTTPX transport errors propagate unchanged.
 - Set `timeout=` explicitly when needed; the default is ten seconds. No automatic
@@ -89,6 +93,21 @@ typed response unions, including declared error responses.
   stay omitted, while explicit null remains null. Nonnullable fields must still
   satisfy the contract. Optional operation parameters use an omission sentinel;
   explicit null HTTP parameters are rejected rather than silently omitted.
+
+Header fields apply only to the selected status declaration: an exact status
+overrides `default`; headers are not merged across statuses. Inapplicable fields
+are `None`. Missing, invalid, or duplicate values use the schema's explicit default,
+or `None` without one. A single opaque string preserves commas; combined policy
+enum or numeric/boolean values fail schema parsing. Inspect raw headers to
+distinguish these cases. `PlayFabValidation` defaults to `ENABLED`, independent of enum order.
+Only one literal `disabled` on a successful challenge permits skipping verification;
+typed policy on an error is not permission to skip credentials or proof work.
+
+Codegen supports scalar string, integer (signed 64-bit), number, boolean, and
+string-enum headers, including local response/header/schema aliases. Unsupported
+formats, constraints, composite/container schemas, serialization, status ranges,
+and incompatible declarations of the same header within an operation fail
+generation explicitly.
 
 ## Alternative servers
 

@@ -1,0 +1,4 @@
+@dataclass(frozen=True)
+class $name(ResponseHeaders):
+    operation_id: ClassVar[str] = $operation_id
+$fields

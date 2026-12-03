@@ -6,11 +6,15 @@ use server_browser_models::*;
 use std::time::Duration;
 
 #[track_caller]
-fn success<T, E>(result: Result<T, Error<E>>) -> T {
-    result.unwrap_or_else(|_| panic!("generated operation failed"))
+fn success<T, E, H>(
+    result: Result<server_browser_client::apis::ApiResponse<T, H>, Error<E, H>>,
+) -> T {
+    result
+        .unwrap_or_else(|_| panic!("generated operation failed"))
+        .body
 }
 
-fn status_error<T, E: serde::Serialize>(result: Result<T, Error<E>>, expected: u16) {
+fn status_error<T, E: serde::Serialize, H>(result: Result<T, Error<E, H>>, expected: u16) {
     match result {
         Err(Error::ResponseError(response)) => {
             assert_eq!(response.status.as_u16(), expected);

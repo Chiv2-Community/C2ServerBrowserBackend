@@ -1,0 +1,11 @@
+#[derive(Debug, Clone)]
+pub struct $name {
+$fields}
+impl $name {
+    pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
+    where F: FnMut(&str) -> Vec<&'a str> {
+        let _ = (&status, &mut values);
+        Self {
+$initializers        }
+    }
+}

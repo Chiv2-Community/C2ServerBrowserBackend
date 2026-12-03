@@ -9,6 +9,7 @@ use super::{Error, configuration, ContentType};
 
 {{#operations}}
 {{#operation}}
+pub type {{operationIdCamelCase}}Response = super::ApiResponse<{{#returnType}}{{{.}}}{{/returnType}}{{^returnType}}(){{/returnType}}, models::{{vendorExtensions.x-response-headers}}>;
 /// Typed HTTP errors from [`{{operationId}}`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -27,18 +28,23 @@ pub enum {{{operationIdCamelCase}}}Error {
     UnknownValue(serde_json::Value),
 }
 
+{{#summary}}
+/// {{{.}}}
+///
+{{/summary}}
 {{#description}}
 /// {{{.}}}
 {{/description}}
 {{#notes}}
 /// {{{.}}}
 {{/notes}}
+///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.
 {{#isDeprecated}}
 #[deprecated]
 {{/isDeprecated}}
-pub async fn {{{operationId}}}(configuration: &configuration::Configuration, {{#allParams}}{{{paramName}}}: {{^required}}Option<{{/required}}{{#required}}{{#isNullable}}Option<{{/isNullable}}{{/required}}{{#isString}}&str{{/isString}}{{^isString}}{{^isPrimitiveType}}{{^isContainer}}models::{{/isContainer}}{{/isPrimitiveType}}{{{dataType}}}{{/isString}}{{^required}}>{{/required}}{{#required}}{{#isNullable}}>{{/isNullable}}{{/required}}{{^-last}}, {{/-last}}{{/allParams}}) -> Result<{{^returnType}}(){{/returnType}}{{{returnType}}}, Error<{{{operationIdCamelCase}}}Error>> {
+pub async fn {{{operationId}}}(configuration: &configuration::Configuration, {{#allParams}}{{{paramName}}}: {{^required}}Option<{{/required}}{{#required}}{{#isNullable}}Option<{{/isNullable}}{{/required}}{{#isString}}&str{{/isString}}{{^isString}}{{^isPrimitiveType}}{{^isContainer}}models::{{/isContainer}}{{/isPrimitiveType}}{{{dataType}}}{{/isString}}{{^required}}>{{/required}}{{#required}}{{#isNullable}}>{{/isNullable}}{{/required}}{{^-last}}, {{/-last}}{{/allParams}}) -> Result<{{operationIdCamelCase}}Response, Error<{{{operationIdCamelCase}}}Error, models::{{vendorExtensions.x-response-headers}}>> {
     {{#allParams}}
     let {{{vendorExtensions.x-rust-param-identifier}}} = {{{paramName}}};
     {{/allParams}}

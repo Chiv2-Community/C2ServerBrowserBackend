@@ -4,6 +4,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
+import yaml
 
 from server_browser_codegen import generation, rust
 
@@ -50,6 +51,33 @@ def test_text_decoding_does_not_bypass_json_or_mixed_success_types():
     rust.normalize_text_responses(spec)
     assert json_string["x-rust-text-media-types"] == []
     assert "x-rust-text-media-types" not in mixed
+
+
+def test_response_header_uses_referenced_shared_schema():
+    operation = {
+        "operationId": "challenge",
+        "responses": {"200": {"$ref": "#/components/responses/Challenge"}},
+    }
+    spec = {
+        "paths": {"/challenge": {"post": operation}},
+        "components": {
+            "responses": {"Challenge": {"headers": {
+                "X-Policy": {"$ref": "#/components/headers/PolicyHeader"},
+            }}},
+            "headers": {"PolicyHeader": {
+                "schema": {"$ref": "#/components/schemas/SharedPolicy"},
+            }},
+            "schemas": {"SharedPolicy": {
+                "type": "string", "enum": ["disabled", "enabled"], "default": "enabled",
+            }},
+        },
+    }
+    from server_browser_codegen.headers import metadata
+    rust.normalize_response_headers(spec, metadata(spec))
+    assert operation["x-response-headers"] == "ChallengeHeaders"
+    assert metadata(spec)[0].fields[0].enum_type == "SharedPolicy"
+
+
 
 
 def test_anyof_orders_by_inherited_required_fields():

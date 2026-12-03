@@ -1,0 +1,74 @@
+def encode(headers: ResponseHeaders, status: int, operation_id: str | None = None) -> dict[str, str]:
+    """Validate typed server metadata and encode only status-declared fields."""
+    if not isinstance(headers, ResponseHeaders):
+        raise ValueError("Response headers require a generated typed structure")
+    route = _ROUTES[headers.operation_id]
+    if type(headers) is not route.cls or (operation_id is not None and headers.operation_id != operation_id):
+        raise ValueError("Response headers do not match the operation")
+    applicable = route.responses.get(str(status), route.responses.get("default", ()))
+    result = {}
+    for field, descriptor in route.fields.items():
+        wire, enum_type = descriptor.wire, descriptor.enum_type
+        value = getattr(headers, field)
+        if value is None:
+            continue
+        if field not in applicable:
+            raise ValueError(f"Response header {wire} is not declared for status {status}")
+        if enum_type is not None and not isinstance(value, enum_type):
+            raise ValueError(f"Response header {wire} requires {enum_type.__name__}")
+        if isinstance(value, Enum):
+            value = value.value
+        if descriptor.kind == "string":
+            valid = isinstance(value, str) and _HEADER_TEXT.fullmatch(value) is not None
+        elif descriptor.kind == "integer":
+            valid = type(value) is int and -(2**63) <= value < 2**63
+        elif descriptor.kind == "boolean":
+            valid = type(value) is bool
+        else:
+            try:
+                valid = type(value) in (int, float)
+                if valid:
+                    value = float(value)
+                    valid = math.isfinite(value)
+            except OverflowError:
+                valid = False
+        if not valid or (descriptor.enum is not None and value not in descriptor.enum):
+            raise ValueError(f"Invalid response header {wire}")
+        result[wire] = value if isinstance(value, str) else json.dumps(value)
+    return result
+
+
+def decode(operation_id: str, status: int, values: Callable[[str], list[str]]) -> ResponseHeaders:
+    route = _ROUTES[operation_id]
+    applicable = route.responses.get(str(status), route.responses.get("default", ()))
+    result: dict[str, object] = {}
+    for field in applicable:
+        descriptor = route.fields[field]
+        raw = values(descriptor.wire)
+        value: object = descriptor.default
+        if len(raw) == 1:
+            text = raw[0]
+            parsed: object
+            try:
+                if descriptor.kind == "string":
+                    if not _HEADER_TEXT.fullmatch(text):
+                        raise ValueError("Invalid string header")
+                    parsed = text
+                elif descriptor.kind == "boolean":
+                    parsed = {"true": True, "false": False}[text]
+                elif descriptor.kind == "integer":
+                    parsed = json.loads(text)
+                    if type(parsed) is not int or not -(2**63) <= parsed < 2**63:
+                        raise ValueError("Invalid int64 header")
+                else:
+                    parsed = json.loads(text, parse_int=float)
+                    if type(parsed) is not float or not math.isfinite(parsed):
+                        raise ValueError("Invalid number header")
+                if descriptor.enum is None or parsed in descriptor.enum:
+                    value = parsed
+            except (ValueError, KeyError, OverflowError):
+                pass
+        if value is not None and descriptor.enum_type is not None:
+            value = descriptor.enum_type(value)
+        result[field] = value
+    return cast(Callable[..., ResponseHeaders], route.cls)(**result)

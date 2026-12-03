@@ -25,6 +25,7 @@ from server_browser_models.models import (
 )
 from server_browser_models.runtime import IPAddress
 from server_browser_server.apis.api_v1_api_base import BaseApiV1Api
+from server_browser_models.response_headers import JwksHeaders
 from server_browser_server.runtime import ApiResponse, RequestContext
 
 from server_browser_backend.ip_list import IpList
@@ -75,7 +76,7 @@ class BrowserApi(BaseApiV1Api):
             if self.signing_keys
             else JwksResponse(keys=[])
         )
-        return ApiResponse(keys, headers={"Cache-Control": "no-store"})
+        return ApiResponse(keys, headers=JwksHeaders(cache_control="no-store"))
 
     def login(
         self, request: RequestContext, login_request: LoginRequest
