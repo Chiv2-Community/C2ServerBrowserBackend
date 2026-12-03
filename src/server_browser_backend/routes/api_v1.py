@@ -18,6 +18,7 @@ from server_browser_models.models import (
     GameAdmissionResponse,
     IpListRequest,
     JwksResponse,
+    NoStore,
     RegistrationResponse,
     ServerListResponse,
     ServerRegistrationRequest,
@@ -27,6 +28,9 @@ from server_browser_models.models import (
     VerifiedListResponse,
 )
 from server_browser_models.runtime import IPAddress
+from server_browser_models.response_headers import (
+    BeginGameJoinChallengeHeaders, IssueGameAdmissionHeaders, JwksHeaders,
+)
 from server_browser_server.apis.api_v1_api_base import BaseApiV1Api
 from server_browser_server.runtime import ApiResponse, RequestContext
 
@@ -90,7 +94,7 @@ class BrowserApi(BaseApiV1Api):
             if self.game_signing_keys
             else JwksResponse(keys=[])
         )
-        return ApiResponse(keys, headers={"Cache-Control": "no-store"})
+        return ApiResponse(keys, headers=JwksHeaders(cache_control=NoStore.NO_MINUS_STORE))
 
     def issue_game_admission(
         self, request: RequestContext, game_admission_request: GameAdmissionRequest
@@ -112,7 +116,7 @@ class BrowserApi(BaseApiV1Api):
             return status("game_join_unavailable", "Game admission unavailable", 503)
         return ApiResponse(
             GameAdmissionResponse(server_id=server, ticket=ticket, expires_at=expires),
-            headers={"Cache-Control": "no-store"},
+            headers=IssueGameAdmissionHeaders(cache_control=NoStore.NO_MINUS_STORE),
         )
 
     def begin_game_join_challenge(
@@ -152,7 +156,7 @@ class BrowserApi(BaseApiV1Api):
                 server_id=challenge.server_id,
                 expires_at=challenge.expires_at,
             ),
-            headers={"Cache-Control": "no-store"},
+            headers=BeginGameJoinChallengeHeaders(cache_control=NoStore.NO_MINUS_STORE),
         )
 
     def before_operation(self, request: RequestContext, operation_id: str) -> None:

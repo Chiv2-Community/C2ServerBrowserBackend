@@ -12,6 +12,7 @@ use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
 use serde::{de::Error as _, Deserialize, Serialize};
 
+pub type GetMotdResponse = super::ApiResponse<models::TbioMotdResponse, models::GetMotdHeaders>;
 /// Typed HTTP errors from [`get_motd`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -28,7 +29,7 @@ pub enum GetMotdError {
 pub async fn get_motd(
     configuration: &configuration::Configuration,
     motd_request: models::MotdRequest,
-) -> Result<models::TbioMotdResponse, Error<GetMotdError>> {
+) -> Result<GetMotdResponse, Error<GetMotdError, models::GetMotdHeaders>> {
     let p_body_motd_request = motd_request;
     let uri_str = format!("{}/api/tbio/GetMotd", configuration.base_path);
     let mut req_builder = configuration
@@ -41,6 +42,14 @@ pub async fn get_motd(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::GetMotdHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -49,9 +58,9 @@ pub async fn get_motd(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| GetMotdResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TbioMotdResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TbioMotdResponse`")))),
         }
@@ -68,10 +77,14 @@ pub async fn get_motd(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type PlayfabClientMatchmakeResponse =
+    super::ApiResponse<models::PlayfabMatchmakeResponse, models::PlayfabClientMatchmakeHeaders>;
 /// Typed HTTP errors from [`playfab_client_matchmake`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -90,7 +103,10 @@ pub enum PlayfabClientMatchmakeError {
 pub async fn playfab_client_matchmake(
     configuration: &configuration::Configuration,
     matchmake_request: models::MatchmakeRequest,
-) -> Result<models::PlayfabMatchmakeResponse, Error<PlayfabClientMatchmakeError>> {
+) -> Result<
+    PlayfabClientMatchmakeResponse,
+    Error<PlayfabClientMatchmakeError, models::PlayfabClientMatchmakeHeaders>,
+> {
     let p_body_matchmake_request = matchmake_request;
     let uri_str = format!("{}/api/playfab/Client/Matchmake", configuration.base_path);
     let mut req_builder = configuration
@@ -103,6 +119,14 @@ pub async fn playfab_client_matchmake(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::PlayfabClientMatchmakeHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -111,9 +135,9 @@ pub async fn playfab_client_matchmake(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| PlayfabClientMatchmakeResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PlayfabMatchmakeResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PlayfabMatchmakeResponse`")))),
         }
@@ -141,10 +165,14 @@ pub async fn playfab_client_matchmake(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type TbioGetServersResponse =
+    super::ApiResponse<models::TbioServerListResponse, models::TbioGetServersHeaders>;
 /// Typed HTTP errors from [`tbio_get_servers`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -160,7 +188,7 @@ pub enum TbioGetServersError {
 /// Returns a transport, decoding, or declared HTTP error.
 pub async fn tbio_get_servers(
     configuration: &configuration::Configuration,
-) -> Result<models::TbioServerListResponse, Error<TbioGetServersError>> {
+) -> Result<TbioGetServersResponse, Error<TbioGetServersError, models::TbioGetServersHeaders>> {
     let uri_str = format!("{}/api/tbio/GetCurrentGames", configuration.base_path);
     let mut req_builder = configuration
         .client
@@ -171,6 +199,14 @@ pub async fn tbio_get_servers(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::TbioGetServersHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -179,9 +215,9 @@ pub async fn tbio_get_servers(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| TbioGetServersResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TbioServerListResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TbioServerListResponse`")))),
         }
@@ -200,6 +236,8 @@ pub async fn tbio_get_servers(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }

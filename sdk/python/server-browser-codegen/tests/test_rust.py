@@ -4,6 +4,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
+import yaml
 
 from server_browser_codegen import generation, rust
 
@@ -50,6 +51,49 @@ def test_text_decoding_does_not_bypass_json_or_mixed_success_types():
     rust.normalize_text_responses(spec)
     assert json_string["x-rust-text-media-types"] == []
     assert "x-rust-text-media-types" not in mixed
+
+
+def test_response_header_uses_referenced_shared_schema():
+    operation = {
+        "operationId": "challenge",
+        "responses": {"200": {"$ref": "#/components/responses/Challenge"}},
+    }
+    spec = {
+        "paths": {"/challenge": {"post": operation}},
+        "components": {
+            "responses": {"Challenge": {"headers": {
+                "X-Policy": {"$ref": "#/components/headers/PolicyHeader"},
+            }}},
+            "headers": {"PolicyHeader": {
+                "schema": {"$ref": "#/components/schemas/SharedPolicy"},
+            }},
+            "schemas": {"SharedPolicy": {
+                "type": "string", "enum": ["disabled", "enabled"], "default": "enabled",
+            }},
+        },
+    }
+    from server_browser_codegen.headers import metadata
+    rust.normalize_response_headers(spec, metadata(spec))
+    assert operation["x-response-headers"] == "ChallengeHeaders"
+    assert metadata(spec)[0].fields[0].enum_type == "SharedPolicy"
+
+
+def test_generated_header_fallback_uses_nonfirst_schema_default(tmp_path):
+    _, spec = generation.load_contract(Path(__file__).resolve().parents[4])
+    policy = spec["components"]["schemas"]["PlayFabValidation"]
+    policy["enum"] = ["disabled", "enabled"]
+    assert policy["default"] == "enabled"
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets/chiv2-server-browser-api.yaml").write_text(
+        yaml.safe_dump(spec, sort_keys=False)
+    )
+    rust.generate(tmp_path)
+    api = (tmp_path / "sdk/rust/server-browser-client/src/apis/api_v1_api.rs").read_text()
+    headers = (tmp_path / "sdk/rust/server-browser-models/src/response_headers.rs").read_text()
+    assert 'Some("\\"enabled\\"")' in headers
+    assert 'raw.len() == 1' in headers
+    assert "models::PlayFabValidation::default()" not in api
+    assert "pub enum PlayFabValidation" not in api
 
 
 def test_anyof_orders_by_inherited_required_fields():

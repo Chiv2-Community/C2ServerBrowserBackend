@@ -12,6 +12,8 @@ use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
 use serde::{de::Error as _, Deserialize, Serialize};
 
+pub type AddToBanListResponse =
+    super::ApiResponse<models::BanListResponse, models::AddToBanListHeaders>;
 /// Typed HTTP errors from [`add_to_ban_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -31,7 +33,7 @@ pub async fn add_to_ban_list(
     configuration: &configuration::Configuration,
     x_chiv2_server_browser_admin_key: &str,
     ip_list_request: models::IpListRequest,
-) -> Result<models::BanListResponse, Error<AddToBanListError>> {
+) -> Result<AddToBanListResponse, Error<AddToBanListError, models::AddToBanListHeaders>> {
     let p_header_x_chiv2_server_browser_admin_key = x_chiv2_server_browser_admin_key;
     let p_body_ip_list_request = ip_list_request;
     let uri_str = format!("{}/api/v1/admin/ban-list", configuration.base_path);
@@ -47,6 +49,14 @@ pub async fn add_to_ban_list(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::AddToBanListHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -55,9 +65,9 @@ pub async fn add_to_ban_list(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| AddToBanListResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BanListResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BanListResponse`")))),
         }
@@ -84,10 +94,14 @@ pub async fn add_to_ban_list(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type AddToVerifiedListResponse =
+    super::ApiResponse<models::VerifiedListResponse, models::AddToVerifiedListHeaders>;
 /// Typed HTTP errors from [`add_to_verified_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -108,7 +122,10 @@ pub async fn add_to_verified_list(
     configuration: &configuration::Configuration,
     x_chiv2_server_browser_admin_key: &str,
     ip_list_request: models::IpListRequest,
-) -> Result<models::VerifiedListResponse, Error<AddToVerifiedListError>> {
+) -> Result<
+    AddToVerifiedListResponse,
+    Error<AddToVerifiedListError, models::AddToVerifiedListHeaders>,
+> {
     let p_header_x_chiv2_server_browser_admin_key = x_chiv2_server_browser_admin_key;
     let p_body_ip_list_request = ip_list_request;
     let uri_str = format!("{}/api/v1/admin/verified-list", configuration.base_path);
@@ -124,6 +141,14 @@ pub async fn add_to_verified_list(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::AddToVerifiedListHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -132,9 +157,9 @@ pub async fn add_to_verified_list(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| AddToVerifiedListResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::VerifiedListResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::VerifiedListResponse`")))),
         }
@@ -161,10 +186,14 @@ pub async fn add_to_verified_list(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type BeginGameJoinChallengeResponse =
+    super::ApiResponse<models::GameJoinChallengeResponse, models::BeginGameJoinChallengeHeaders>;
 /// Typed HTTP errors from [`begin_game_join_challenge`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -182,7 +211,10 @@ pub enum BeginGameJoinChallengeError {
 pub async fn begin_game_join_challenge(
     configuration: &configuration::Configuration,
     game_join_challenge_request: models::GameJoinChallengeRequest,
-) -> Result<models::GameJoinChallengeResponse, Error<BeginGameJoinChallengeError>> {
+) -> Result<
+    BeginGameJoinChallengeResponse,
+    Error<BeginGameJoinChallengeError, models::BeginGameJoinChallengeHeaders>,
+> {
     let p_body_game_join_challenge_request = game_join_challenge_request;
     let uri_str = format!("{}/api/v1/auth/challenge", configuration.base_path);
     let mut req_builder = configuration
@@ -195,17 +227,36 @@ pub async fn begin_game_join_challenge(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::BeginGameJoinChallengeHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
         .and_then(|value| value.to_str().ok())
         .unwrap_or("application/octet-stream");
     let content_type = ContentType::from(content_type);
-    let content = resp.text().await?;
+    let mut resp = resp;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if chunk.len() > 65536 - bytes.len() {
+            return Err(Error::Serde(serde_json::Error::custom(
+                "Response too large",
+            )));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let content = String::from_utf8(bytes)
+        .map_err(|_| Error::Serde(serde_json::Error::custom("Invalid UTF-8 response")))?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| BeginGameJoinChallengeResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::GameJoinChallengeResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::GameJoinChallengeResponse`")))),
         }
@@ -225,10 +276,14 @@ pub async fn begin_game_join_challenge(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type CheckBannedResponse =
+    super::ApiResponse<models::BanStatusResponse, models::CheckBannedHeaders>;
 /// Typed HTTP errors from [`check_banned`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -245,7 +300,7 @@ pub enum CheckBannedError {
 pub async fn check_banned(
     configuration: &configuration::Configuration,
     ip: &str,
-) -> Result<models::BanStatusResponse, Error<CheckBannedError>> {
+) -> Result<CheckBannedResponse, Error<CheckBannedError, models::CheckBannedHeaders>> {
     let p_path_ip = ip;
     let uri_str = format!(
         "{}/api/v1/check-banned/{ip}",
@@ -259,6 +314,14 @@ pub async fn check_banned(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::CheckBannedHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -267,9 +330,9 @@ pub async fn check_banned(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| CheckBannedResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BanStatusResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BanStatusResponse`")))),
         }
@@ -286,10 +349,14 @@ pub async fn check_banned(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type DeleteServerResponse =
+    super::ApiResponse<models::StatusResponse, models::DeleteServerHeaders>;
 /// Typed HTTP errors from [`delete_server`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -310,7 +377,7 @@ pub async fn delete_server(
     configuration: &configuration::Configuration,
     x_chiv2_server_browser_key: &str,
     server_id: &str,
-) -> Result<models::StatusResponse, Error<DeleteServerError>> {
+) -> Result<DeleteServerResponse, Error<DeleteServerError, models::DeleteServerHeaders>> {
     let p_header_x_chiv2_server_browser_key = x_chiv2_server_browser_key;
     let p_path_server_id = server_id;
     let uri_str = format!(
@@ -331,6 +398,14 @@ pub async fn delete_server(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::DeleteServerHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -339,9 +414,9 @@ pub async fn delete_server(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| DeleteServerResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::StatusResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::StatusResponse`")))),
         }
@@ -372,10 +447,14 @@ pub async fn delete_server(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type GetBanListResponse =
+    super::ApiResponse<models::BanListResponse, models::GetBanListHeaders>;
 /// Typed HTTP errors from [`get_ban_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -393,7 +472,7 @@ pub enum GetBanListError {
 pub async fn get_ban_list(
     configuration: &configuration::Configuration,
     x_chiv2_server_browser_admin_key: &str,
-) -> Result<models::BanListResponse, Error<GetBanListError>> {
+) -> Result<GetBanListResponse, Error<GetBanListError, models::GetBanListHeaders>> {
     let p_header_x_chiv2_server_browser_admin_key = x_chiv2_server_browser_admin_key;
     let uri_str = format!("{}/api/v1/admin/ban-list", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
@@ -407,6 +486,14 @@ pub async fn get_ban_list(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::GetBanListHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -415,9 +502,9 @@ pub async fn get_ban_list(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| GetBanListResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BanListResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BanListResponse`")))),
         }
@@ -438,10 +525,14 @@ pub async fn get_ban_list(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type GetServersResponse =
+    super::ApiResponse<models::ServerListResponse, models::GetServersHeaders>;
 /// Typed HTTP errors from [`get_servers`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -457,7 +548,7 @@ pub enum GetServersError {
 /// Returns a transport, decoding, or declared HTTP error.
 pub async fn get_servers(
     configuration: &configuration::Configuration,
-) -> Result<models::ServerListResponse, Error<GetServersError>> {
+) -> Result<GetServersResponse, Error<GetServersError, models::GetServersHeaders>> {
     let uri_str = format!("{}/api/v1/servers", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
     if let Some(ref user_agent) = configuration.user_agent {
@@ -466,6 +557,14 @@ pub async fn get_servers(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::GetServersHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -474,9 +573,9 @@ pub async fn get_servers(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| GetServersResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::ServerListResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::ServerListResponse`")))),
         }
@@ -493,10 +592,14 @@ pub async fn get_servers(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type GetVerifiedListResponse =
+    super::ApiResponse<models::VerifiedListResponse, models::GetVerifiedListHeaders>;
 /// Typed HTTP errors from [`get_verified_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -514,7 +617,7 @@ pub enum GetVerifiedListError {
 pub async fn get_verified_list(
     configuration: &configuration::Configuration,
     x_chiv2_server_browser_admin_key: &str,
-) -> Result<models::VerifiedListResponse, Error<GetVerifiedListError>> {
+) -> Result<GetVerifiedListResponse, Error<GetVerifiedListError, models::GetVerifiedListHeaders>> {
     let p_header_x_chiv2_server_browser_admin_key = x_chiv2_server_browser_admin_key;
     let uri_str = format!("{}/api/v1/admin/verified-list", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
@@ -528,6 +631,14 @@ pub async fn get_verified_list(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::GetVerifiedListHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -536,9 +647,9 @@ pub async fn get_verified_list(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| GetVerifiedListResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::VerifiedListResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::VerifiedListResponse`")))),
         }
@@ -561,10 +672,13 @@ pub async fn get_verified_list(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type HeartbeatResponse = super::ApiResponse<models::UpdateResponse, models::HeartbeatHeaders>;
 /// Typed HTTP errors from [`heartbeat`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -586,7 +700,7 @@ pub async fn heartbeat(
     configuration: &configuration::Configuration,
     x_chiv2_server_browser_key: &str,
     server_id: &str,
-) -> Result<models::UpdateResponse, Error<HeartbeatError>> {
+) -> Result<HeartbeatResponse, Error<HeartbeatError, models::HeartbeatHeaders>> {
     let p_header_x_chiv2_server_browser_key = x_chiv2_server_browser_key;
     let p_path_server_id = server_id;
     let uri_str = format!(
@@ -607,6 +721,14 @@ pub async fn heartbeat(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::HeartbeatHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -615,9 +737,9 @@ pub async fn heartbeat(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| HeartbeatResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::UpdateResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::UpdateResponse`")))),
         }
@@ -650,10 +772,14 @@ pub async fn heartbeat(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type IssueGameAdmissionResponse =
+    super::ApiResponse<models::GameAdmissionResponse, models::IssueGameAdmissionHeaders>;
 /// Typed HTTP errors from [`issue_game_admission`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -662,16 +788,19 @@ pub enum IssueGameAdmissionError {
     UnknownValue(serde_json::Value),
 }
 
-/// Issue a signed game admission after `PlayFab` account-control verification
+/// Issue a signed game admission with `PlayFab` account-control verification by default
 ///
-/// Consumes the account-control challenge and independently reads the claimant's public `PlayFab` commitment.  Only `PlayFab` account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
+/// Consumes the account-control challenge and, by default, independently reads the claimant's public `PlayFab` commitment.  By default, only `PlayFab` account control is attested. Explicit isolated `--admission-mode self-signed` requires `--game-join-audience URL` and signs self-claimed identities without account-control verification. `--admission-mode disabled` disables issuance. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub (self-claimed in isolated offline mode), are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
 ///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.
 pub async fn issue_game_admission(
     configuration: &configuration::Configuration,
     game_admission_request: models::GameAdmissionRequest,
-) -> Result<models::GameAdmissionResponse, Error<IssueGameAdmissionError>> {
+) -> Result<
+    IssueGameAdmissionResponse,
+    Error<IssueGameAdmissionError, models::IssueGameAdmissionHeaders>,
+> {
     let p_body_game_admission_request = game_admission_request;
     let uri_str = format!("{}/api/v1/auth/token", configuration.base_path);
     let mut req_builder = configuration
@@ -684,6 +813,14 @@ pub async fn issue_game_admission(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::IssueGameAdmissionHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -692,9 +829,9 @@ pub async fn issue_game_admission(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| IssueGameAdmissionResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::GameAdmissionResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::GameAdmissionResponse`")))),
         }
@@ -713,10 +850,13 @@ pub async fn issue_game_admission(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type JwksResponse = super::ApiResponse<models::JwksResponse, models::JwksHeaders>;
 /// Typed HTTP errors from [`jwks`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -733,7 +873,7 @@ pub enum JwksError {
 /// Returns a transport, decoding, or declared HTTP error.
 pub async fn jwks(
     configuration: &configuration::Configuration,
-) -> Result<models::JwksResponse, Error<JwksError>> {
+) -> Result<JwksResponse, Error<JwksError, models::JwksHeaders>> {
     let uri_str = format!("{}/api/v1/auth/jwks.json", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
     if let Some(ref user_agent) = configuration.user_agent {
@@ -742,6 +882,14 @@ pub async fn jwks(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::JwksHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -750,9 +898,9 @@ pub async fn jwks(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| JwksResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::JwksResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::JwksResponse`")))),
         }
@@ -769,10 +917,14 @@ pub async fn jwks(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type RegisterResponse =
+    super::ApiResponse<models::RegistrationResponse, models::RegisterHeaders>;
 /// Typed HTTP errors from [`register`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -792,7 +944,7 @@ pub enum RegisterError {
 pub async fn register(
     configuration: &configuration::Configuration,
     server_registration_request: models::ServerRegistrationRequest,
-) -> Result<models::RegistrationResponse, Error<RegisterError>> {
+) -> Result<RegisterResponse, Error<RegisterError, models::RegisterHeaders>> {
     let p_body_server_registration_request = server_registration_request;
     let uri_str = format!("{}/api/v1/servers", configuration.base_path);
     let mut req_builder = configuration
@@ -805,6 +957,14 @@ pub async fn register(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::RegisterHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -813,9 +973,9 @@ pub async fn register(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| RegisterResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::RegistrationResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::RegistrationResponse`")))),
         }
@@ -840,10 +1000,14 @@ pub async fn register(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type RemoveFromBanListResponse =
+    super::ApiResponse<models::BanListResponse, models::RemoveFromBanListHeaders>;
 /// Typed HTTP errors from [`remove_from_ban_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -863,7 +1027,10 @@ pub async fn remove_from_ban_list(
     configuration: &configuration::Configuration,
     x_chiv2_server_browser_admin_key: &str,
     ip_list_request: models::IpListRequest,
-) -> Result<models::BanListResponse, Error<RemoveFromBanListError>> {
+) -> Result<
+    RemoveFromBanListResponse,
+    Error<RemoveFromBanListError, models::RemoveFromBanListHeaders>,
+> {
     let p_header_x_chiv2_server_browser_admin_key = x_chiv2_server_browser_admin_key;
     let p_body_ip_list_request = ip_list_request;
     let uri_str = format!("{}/api/v1/admin/ban-list", configuration.base_path);
@@ -881,6 +1048,14 @@ pub async fn remove_from_ban_list(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::RemoveFromBanListHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -889,9 +1064,9 @@ pub async fn remove_from_ban_list(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| RemoveFromBanListResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BanListResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BanListResponse`")))),
         }
@@ -918,10 +1093,14 @@ pub async fn remove_from_ban_list(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type RemoveFromVerifiedListResponse =
+    super::ApiResponse<models::VerifiedListResponse, models::RemoveFromVerifiedListHeaders>;
 /// Typed HTTP errors from [`remove_from_verified_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -942,7 +1121,10 @@ pub async fn remove_from_verified_list(
     configuration: &configuration::Configuration,
     x_chiv2_server_browser_admin_key: &str,
     ip_list_request: models::IpListRequest,
-) -> Result<models::VerifiedListResponse, Error<RemoveFromVerifiedListError>> {
+) -> Result<
+    RemoveFromVerifiedListResponse,
+    Error<RemoveFromVerifiedListError, models::RemoveFromVerifiedListHeaders>,
+> {
     let p_header_x_chiv2_server_browser_admin_key = x_chiv2_server_browser_admin_key;
     let p_body_ip_list_request = ip_list_request;
     let uri_str = format!("{}/api/v1/admin/verified-list", configuration.base_path);
@@ -960,6 +1142,14 @@ pub async fn remove_from_verified_list(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::RemoveFromVerifiedListHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -968,9 +1158,9 @@ pub async fn remove_from_verified_list(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| RemoveFromVerifiedListResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::VerifiedListResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::VerifiedListResponse`")))),
         }
@@ -998,10 +1188,13 @@ pub async fn remove_from_verified_list(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type SendSwaggerResponse = super::ApiResponse<String, models::SendSwaggerHeaders>;
 /// Typed HTTP errors from [`send_swagger`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1017,7 +1210,7 @@ pub enum SendSwaggerError {
 /// Returns a transport, decoding, or declared HTTP error.
 pub async fn send_swagger(
     configuration: &configuration::Configuration,
-) -> Result<String, Error<SendSwaggerError>> {
+) -> Result<SendSwaggerResponse, Error<SendSwaggerError, models::SendSwaggerHeaders>> {
     let uri_str = format!("{}/api/v1/swagger.yaml", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
     if let Some(ref user_agent) = configuration.user_agent {
@@ -1026,6 +1219,14 @@ pub async fn send_swagger(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::SendSwaggerHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -1039,14 +1240,23 @@ pub async fn send_swagger(
             .trim()
             .eq_ignore_ascii_case("text/yaml")
     {
-        return resp.text().await.map_err(Error::from);
+        return resp
+            .text()
+            .await
+            .map(|body| SendSwaggerResponse {
+                body,
+                headers,
+                raw_headers,
+                status,
+            })
+            .map_err(Error::from);
     }
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| SendSwaggerResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `String`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `String`")))),
         }
@@ -1063,10 +1273,13 @@ pub async fn send_swagger(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }
 
+pub type UpdateResponse = super::ApiResponse<models::UpdateResponse, models::UpdateHeaders>;
 /// Typed HTTP errors from [`update`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1090,7 +1303,7 @@ pub async fn update(
     x_chiv2_server_browser_key: &str,
     server_id: &str,
     update_registered_server: models::UpdateRegisteredServer,
-) -> Result<models::UpdateResponse, Error<UpdateError>> {
+) -> Result<UpdateResponse, Error<UpdateError, models::UpdateHeaders>> {
     let p_header_x_chiv2_server_browser_key = x_chiv2_server_browser_key;
     let p_path_server_id = server_id;
     let p_body_update_registered_server = update_registered_server;
@@ -1111,6 +1324,14 @@ pub async fn update(
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::UpdateHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str().unwrap_or("\0"))
+            .collect()
+    });
     let content_type = resp
         .headers()
         .get("content-type")
@@ -1119,9 +1340,9 @@ pub async fn update(
     let content_type = ContentType::from(content_type);
     let content = resp.text().await?;
 
-    if !status.is_client_error() && !status.is_server_error() {
+    if status.is_success() {
         match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| UpdateResponse { body, headers, raw_headers, status }).map_err(Error::from),
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::UpdateResponse`"))),
             ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::UpdateResponse`")))),
         }
@@ -1154,6 +1375,8 @@ pub async fn update(
             status,
             content,
             entity,
+            headers,
+            raw_headers,
         })))
     }
 }

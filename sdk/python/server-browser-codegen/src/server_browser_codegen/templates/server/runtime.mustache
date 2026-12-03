@@ -1,6 +1,7 @@
 """Generated framework-neutral server support. DO NOT EDIT."""
-from dataclasses import dataclass, field
-from typing import Generic, Mapping, TypeVar
+from dataclasses import dataclass
+from typing import Generic, TypeVar
+from server_browser_models.response_headers import ResponseHeaders
 
 R = TypeVar("R")
 
@@ -15,4 +16,4 @@ class ApiResponse(Generic[R]):
     body: R
     status: int = 200
     content_type: str = "application/json"
-    headers: Mapping[str, str] = field(default_factory=dict)
+    headers: ResponseHeaders | None = None

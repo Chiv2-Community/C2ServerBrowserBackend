@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 
 from server_browser_server.apis.api_v1_api_base import BaseApiV1Api
 from server_browser_server.apis.chiv2_compat_api_base import BaseChiv2CompatApi
-from server_browser_models.models import JwksResponse, StatusResponse
+from server_browser_models.models import JwksResponse, PlayFabValidation, StatusResponse
+from server_browser_models.response_headers import SendSwaggerHeaders
 from server_browser_server.runtime import ApiResponse
 from server_browser_backend.application import Application
 from server_browser_backend.server_list import ServerList
@@ -26,7 +27,10 @@ def test_application_accepts_generated_interfaces_without_concrete_services():
     browser = Mock(spec=BaseApiV1Api)
     compatibility = Mock(spec=BaseChiv2CompatApi)
     browser.issue_game_admission.return_value = ApiResponse(StatusResponse(status="injected", message="injected policy"), 503)
-    browser.send_swagger.return_value = ApiResponse("openapi: test", content_type="text/yaml", headers={"Cache-Control": "no-store"})
+    browser.send_swagger.return_value = ApiResponse(
+        "openapi: test", content_type="text/yaml",
+        headers=SendSwaggerHeaders(play_fab_validation=PlayFabValidation.ENABLED),
+    )
     compatibility.tbio_get_servers.return_value = ApiResponse(
         StatusResponse(status="forbidden", message="injected policy"), 403,
     )
@@ -40,7 +44,7 @@ def test_application_accepts_generated_interfaces_without_concrete_services():
     assert listing.status_code == 403
     assert listing.json()["message"] == "injected policy"
     assert specification.text == "openapi: test"
-    assert specification.headers["cache-control"] == "no-store"
+    assert specification.headers["x-playfab-validation"] == "enabled"
     browser.issue_game_admission.assert_called_once()
     compatibility.tbio_get_servers.assert_called_once()
 

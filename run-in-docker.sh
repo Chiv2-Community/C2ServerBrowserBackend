@@ -46,7 +46,6 @@ docker run \
   -p 8080:8080 \
   -e ADMIN_KEY="$ADMIN_KEY" \
   -e CONFIG_DIR='/config' \
-  -e GAME_JOIN_AUDIENCE="${GAME_JOIN_AUDIENCE:-}" \
   -v "${HOST_CONFIG_DIR}:/config" \
   -it \
   "ghcr.io/chiv2-community/c2serverbrowserbackend:$VERSION" \

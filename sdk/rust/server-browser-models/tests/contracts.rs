@@ -1,7 +1,55 @@
 use serde_json::json;
 use server_browser_models::{
-    BanStatusResponse, ServerListResponse, ServerListingItem, ServerResponse,
+    BanStatusResponse, PlayFabValidation, ServerListResponse, ServerListingItem, ServerResponse,
 };
+
+#[test]
+fn header_policy_roundtrips_without_client() {
+    assert_eq!(PlayFabValidation::default(), PlayFabValidation::Enabled);
+    for (wire, policy) in [
+        ("enabled", PlayFabValidation::Enabled),
+        ("disabled", PlayFabValidation::Disabled),
+    ] {
+        assert_eq!(
+            serde_json::from_value::<PlayFabValidation>(json!(wire)).unwrap(),
+            policy
+        );
+        assert_eq!(serde_json::to_value(policy).unwrap(), json!(wire));
+    }
+    assert!(serde_json::from_value::<PlayFabValidation>(json!("unknown")).is_err());
+}
+
+#[test]
+fn exposure_and_framework_metadata_use_shared_typed_headers() {
+    use server_browser_models::{FrameworkResponseHeaders, GetServersHeaders, PolicyExposure};
+    for status in [200, 400, 404, 405, 500] {
+        let values = |name: &str| match name {
+            "x-playfab-validation" => vec!["disabled"],
+            "access-control-expose-headers" => vec!["X-PlayFab-Validation"],
+            _ => vec![],
+        };
+        let route = GetServersHeaders::from_headers(status, values);
+        let framework = FrameworkResponseHeaders::from_headers(status, values);
+        assert_eq!(route.play_fab_validation, Some(PlayFabValidation::Disabled));
+        assert_eq!(route.play_fab_validation, framework.play_fab_validation);
+        assert_eq!(
+            route.access_control_expose_headers,
+            Some(PolicyExposure::XPlayFabValidation)
+        );
+        assert_eq!(
+            route.access_control_expose_headers,
+            framework.access_control_expose_headers
+        );
+    }
+    let repeated = GetServersHeaders::from_headers(200, |_| {
+        vec!["X-PlayFab-Validation", "X-PlayFab-Validation"]
+    });
+    assert_eq!(repeated.access_control_expose_headers, None);
+    assert_eq!(
+        repeated.play_fab_validation,
+        Some(PlayFabValidation::Enabled)
+    );
+}
 
 #[test]
 fn ban_status_decodes_boolean_not_text() {

@@ -8,11 +8,23 @@ their generation and release artifacts; consumers pin SDK versions or commits.
 
 ## Running the server 
 
-### Docker
-The preferred method for running this server is via docker.
+Choose an admission mode:
 
-First [approve a verifier session with a terminal QR code](docs/verifier-sessions.md).
-The server fails startup without a session unless `--no-playfab-validation` is passed.
+| `--admission-mode` | What the backend does | Verifier session | `--game-join-audience URL` |
+| --- | --- | --- | --- |
+| `verified` (default) | Verifies PlayFab account control before signing a join ticket. | Required | Required |
+| `self-signed` | Signs a self-claimed account ID for [isolated tests](docs/offline-game-admission.md#isolated-tests-without-playfab). | Not needed | Required |
+| `disabled` | Runs the server browser without issuing join tickets. | Not needed | Not needed |
+
+**Migrating:** Replace `--no-playfab-verify` with `--admission-mode self-signed`
+and `--no-playfab-validation` with `--admission-mode disabled`. For either signing
+mode, pass the canonical backend URL with `--game-join-audience` instead of
+exporting `GAME_JOIN_AUDIENCE`.
+
+### Docker
+
+For the default verified mode, [configure a verifier session](docs/verifier-sessions.md).
+Replace `https://browser.example` below with your backend URL.
 
 ```
 HOST_CONFIG_DIR=$(pwd)/config
@@ -21,11 +33,11 @@ docker run \
   -e ADMIN_KEY='YOUR_SECRET_KEY_FOR_MANAGING_BANS' \
   -e CONFIG_DIR='/config' \
   -e STEAM_SESSION_FILE='/config/verifier-session.json' \
-  -e GAME_JOIN_AUDIENCE='https://browser.example' \
   -e UVICORN_WORKERS=1 \
   -v $HOST_CONFIG_DIR:/config \
   -it \
-  ghcr.io/chiv2-community/c2serverbrowserbackend:latest
+  ghcr.io/chiv2-community/c2serverbrowserbackend:latest \
+  --game-join-audience https://browser.example
 ```
 
 The server can be configured using environment variables:
@@ -51,8 +63,12 @@ The server can be configured using environment variables:
 - `EXPOSE_REGISTERED_IPS`: Set to `1` to include observed and advertised IP
   fields in `/api/v1/servers` for diagnostics; omitted by default.
 
-`--no-playfab-validation` disables PlayFab-backed game admission. Other container
-arguments are passed to Uvicorn. Gunicorn and its
+With `ADMIN_KEY` set, run the browser without admissions using
+`./run-in-docker.sh -- --admission-mode disabled` (PowerShell:
+`.\run-in-docker.ps1 -AdmissionMode disabled`). For verified mode use
+`./run-in-docker.sh -- --game-join-audience https://browser.example`
+(PowerShell: `.\run-in-docker.ps1 -GameJoinAudience https://browser.example`).
+Other container arguments are passed to Uvicorn. Gunicorn and its
 `GUNICORN_*` settings are no longer used; migrate deployment settings above.
 There is no equivalent of Gunicorn's worker request timeout or thread setting.
 
@@ -113,7 +129,7 @@ own console handlers and log-level settings.
 The default listener is IPv4. To listen on IPv6:
 
 ```bash
-./run.sh --host ::
+./run.sh --game-join-audience https://browser.example --host ::
 ```
 
 For Docker, set `UVICORN_HOST=::`. Do not assume an IPv6 listener accepts IPv4;
@@ -159,9 +175,8 @@ and do not run independent writers or multiple backend workers against them.
 ### UV
 This is a [uv](https://docs.astral.sh/uv/) project, and as such dependencies are managed via `uv`.
 
-Then the project can be run via `./run.sh`
-
-Try running with `--help` to see what options are available.
+For a local server browser without admission tickets, run `./run.sh --admission-mode disabled`.
+Run `./run.sh --help` for all admission options.
 
 Tests can be run via `./ci.sh`
 

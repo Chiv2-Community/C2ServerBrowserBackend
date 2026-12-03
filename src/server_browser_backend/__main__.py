@@ -3,31 +3,44 @@
 import argparse
 import os
 
+from server_browser_backend.admission_mode import AdmissionMode
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the server-browser backend.")
     parser.add_argument(
-        "--no-playfab-validation",
-        action="store_true",
-        help="Disable PlayFab-backed game admission; no verifier session is required.",
+        "--admission-mode", type=AdmissionMode, choices=list(AdmissionMode),
+        default=AdmissionMode.VERIFIED,
+        help="Verify PlayFab account control (default), sign self-claimed identities "
+             "for isolated tests (self-signed), or disable admission issuance (disabled).",
+    )
+    parser.add_argument(
+        "--game-join-audience",
+        metavar="URL",
+        help="Canonical public backend URL used as the admission issuer (required unless admission is disabled).",
     )
     args, extra = parser.parse_known_args()
-    if not args.no_playfab_validation:
+    admission_mode = args.admission_mode
+    if admission_mode is not AdmissionMode.DISABLED and not args.game_join_audience:
+        parser.error("admission issuance requires --game-join-audience URL")
+    # Pass CLI configuration to Uvicorn's worker factories, replacing inherited values.
+    os.environ["GAME_JOIN_AUDIENCE"] = args.game_join_audience or ""
+    if admission_mode is AdmissionMode.VERIFIED:
         from server_browser_backend.main import _configured_verifier_session
 
         try:
             _configured_verifier_session()
-            if not os.environ.get("GAME_JOIN_AUDIENCE"):
-                raise ValueError()
         except ValueError:
             parser.exit(
                 1,
                 "Verifier session unavailable. Run server-browser-login using STEAM_SESSION_FILE "
-                "and configure GAME_JOIN_AUDIENCE, or pass --no-playfab-validation.\n",
+                "or pass --admission-mode disabled.\n",
             )
-    factory = (
-        "create_unvalidated_app" if args.no_playfab_validation else "create_default_app"
-    )
+    factory = {
+        AdmissionMode.VERIFIED: "create_default_app",
+        AdmissionMode.SELF_SIGNED: "create_offline_admission_app",
+        AdmissionMode.DISABLED: "create_unvalidated_app",
+    }[admission_mode]
     os.execvp(
         "uvicorn",
         [

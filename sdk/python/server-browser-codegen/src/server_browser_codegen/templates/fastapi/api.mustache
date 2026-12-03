@@ -37,7 +37,7 @@ def create_router(implementation: Base{{classname}}) -> APIRouter:
 {{/isCookieParam}}
 {{/allParams}}
         result = await run_in_threadpool(implementation.{{operationId}}, context{{#allParams}}, {{paramName}}={{paramName}}{{/allParams}})
-        return render_response(result)
+        return render_response(result, "{{operationId}}")
 {{/operation}}
 
     return router
