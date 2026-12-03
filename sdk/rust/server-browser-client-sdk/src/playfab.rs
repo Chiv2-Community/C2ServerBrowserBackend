@@ -261,12 +261,15 @@ where
         .await
         .ok()?
         .ok()
+        .map(|response| response.body)
         .filter(|ticket| {
             ticket.server_id == challenge.server_id && admission_ticket(&ticket.ticket)
         })
         .map(|ticket| ticket.ticket)
     };
-    if response.play_fab_validation == server_browser_models::PlayFabValidation::Disabled {
+    if response.headers.play_fab_validation
+        == Some(server_browser_models::PlayFabValidation::Disabled)
+    {
         return Some(AdmissionAttempt {
             ticket: issue.await,
             cleanup_verified: true,

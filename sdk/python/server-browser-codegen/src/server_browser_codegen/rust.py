@@ -100,20 +100,12 @@ def normalize_text_responses(spec: dict) -> None:
 
 
 def normalize_response_headers(spec: dict) -> None:
-    """Expose selected scalar enum headers alongside the JSON response body."""
+    """Attach shared route-header type names for the client templates."""
+    from server_browser_codegen.headers import metadata
+
+    names = {route["id"]: route["name"] for route in metadata(spec)}
     for _, operation in operations(spec):
-        if not (wire := operation.get("x-rust-response-header")):
-            continue
-        response = resolve_component(spec, operation["responses"]["200"])
-        header = response["headers"][wire]
-        schema_ref = resolve_component(spec, header)["schema"]
-        name = schema_ref["$ref"].rsplit("/", 1)[1]
-        schema = resolve_component(spec, schema_ref)
-        operation["x-rust-header"] = {
-            "wire": wire, "type": name, "field": re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower(),
-            "variants": [{"literal": v, "variant": v.title(), "nondefault": v != schema["default"]} for v in schema["enum"]],
-            "fallback": schema["default"].title(),
-        }
+        operation["x-response-headers"] = names[operation["operationId"]]
 
 
 def normalize_anyof(schemas: dict) -> None:
@@ -220,6 +212,9 @@ def generate(root: Path, check: bool = False) -> None:
         )
         models = output / "models-package"
         shutil.move(str(output / "src/models"), models / "src/models")
+        from server_browser_codegen.headers import rust_source
+
+        (models / "src/response_headers.rs").write_text(rust_source(spec))
         for name, source in (("models", models), ("client", output)):
             for path in generated_files(source):
                 text = (source / path).read_text()

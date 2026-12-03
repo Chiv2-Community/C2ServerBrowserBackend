@@ -9,13 +9,13 @@ use super::{Error, configuration, ContentType};
 
 {{#operations}}
 {{#operation}}
-{{#vendorExtensions.x-rust-header}}
 #[derive(Debug)]
 pub struct {{operationIdCamelCase}}Response {
-    pub body: {{{returnType}}},
-    pub {{field}}: models::{{type}},
+    pub body: {{#returnType}}{{{.}}}{{/returnType}}{{^returnType}}(){{/returnType}},
+    pub headers: models::{{vendorExtensions.x-response-headers}},
+    pub raw_headers: reqwest::header::HeaderMap,
+    pub status: reqwest::StatusCode,
 }
-{{/vendorExtensions.x-rust-header}}
 /// Typed HTTP errors from [`{{operationId}}`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -50,7 +50,7 @@ pub enum {{{operationIdCamelCase}}}Error {
 {{#isDeprecated}}
 #[deprecated]
 {{/isDeprecated}}
-pub async fn {{{operationId}}}(configuration: &configuration::Configuration, {{#allParams}}{{{paramName}}}: {{^required}}Option<{{/required}}{{#required}}{{#isNullable}}Option<{{/isNullable}}{{/required}}{{#isString}}&str{{/isString}}{{^isString}}{{^isPrimitiveType}}{{^isContainer}}models::{{/isContainer}}{{/isPrimitiveType}}{{{dataType}}}{{/isString}}{{^required}}>{{/required}}{{#required}}{{#isNullable}}>{{/isNullable}}{{/required}}{{^-last}}, {{/-last}}{{/allParams}}) -> Result<{{#vendorExtensions.x-rust-header}}{{operationIdCamelCase}}Response{{/vendorExtensions.x-rust-header}}{{^vendorExtensions.x-rust-header}}{{^returnType}}(){{/returnType}}{{{returnType}}}{{/vendorExtensions.x-rust-header}}, Error<{{{operationIdCamelCase}}}Error>> {
+pub async fn {{{operationId}}}(configuration: &configuration::Configuration, {{#allParams}}{{{paramName}}}: {{^required}}Option<{{/required}}{{#required}}{{#isNullable}}Option<{{/isNullable}}{{/required}}{{#isString}}&str{{/isString}}{{^isString}}{{^isPrimitiveType}}{{^isContainer}}models::{{/isContainer}}{{/isPrimitiveType}}{{{dataType}}}{{/isString}}{{^required}}>{{/required}}{{#required}}{{#isNullable}}>{{/isNullable}}{{/required}}{{^-last}}, {{/-last}}{{/allParams}}) -> Result<{{operationIdCamelCase}}Response, Error<{{{operationIdCamelCase}}}Error, models::{{vendorExtensions.x-response-headers}}>> {
     {{#allParams}}
     let {{{vendorExtensions.x-rust-param-identifier}}} = {{{paramName}}};
     {{/allParams}}

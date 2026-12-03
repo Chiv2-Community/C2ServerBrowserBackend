@@ -1,19 +1,10 @@
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
     let status = resp.status();
-    {{#vendorExtensions.x-rust-header}}
-    let {{field}} = {
-        let mut values = resp.headers().get_all("{{wire}}").iter();
-        match (values.next().and_then(|value| value.to_str().ok()), values.next()) {
-            {{#variants}}
-            {{#nondefault}}
-            (Some("{{literal}}"), None) => models::{{type}}::{{variant}},
-            {{/nondefault}}
-            {{/variants}}
-            _ => models::{{type}}::{{fallback}},
-        }
-    };
-    {{/vendorExtensions.x-rust-header}}
+    let raw_headers = resp.headers().clone();
+    let headers = models::{{vendorExtensions.x-response-headers}}::from_headers(status.as_u16(), |wire| {
+        raw_headers.get_all(wire).iter().map(|value| value.to_str().unwrap_or("\0").to_owned()).collect()
+    });
     {{#returnType}}
     let content_type = resp.headers()
         .get("content-type")
@@ -22,30 +13,30 @@
     {{>client/text_response}}
     let content_type = ContentType::from(content_type);
     {{/returnType}}
-    {{#vendorExtensions.x-rust-header}}
+    {{#vendorExtensions.x-response-body-limit}}
     let mut resp = resp;
     let mut bytes = Vec::new();
     while let Some(chunk) = resp.chunk().await? {
-        if chunk.len() > 65536 - bytes.len() {
+        if chunk.len() > {{vendorExtensions.x-response-body-limit}} - bytes.len() {
             return Err(Error::Serde(serde_json::Error::custom("Response too large")));
         }
         bytes.extend_from_slice(&chunk);
     }
     let content = String::from_utf8(bytes).map_err(|_| Error::Serde(serde_json::Error::custom("Invalid UTF-8 response")))?;
-    {{/vendorExtensions.x-rust-header}}
-    {{^vendorExtensions.x-rust-header}}
+    {{/vendorExtensions.x-response-body-limit}}
+    {{^vendorExtensions.x-response-body-limit}}
     let content = resp.text().await?;
-    {{/vendorExtensions.x-rust-header}}
+    {{/vendorExtensions.x-response-body-limit}}
 
-    if {{#vendorExtensions.x-rust-header}}status.is_success(){{/vendorExtensions.x-rust-header}}{{^vendorExtensions.x-rust-header}}!status.is_client_error() && !status.is_server_error(){{/vendorExtensions.x-rust-header}} {
+    if status.is_success() {
         {{^returnType}}
-        Ok(())
+        Ok({{operationIdCamelCase}}Response { body: (), headers, raw_headers, status })
         {{/returnType}}
         {{#returnType}}
         match content_type {
-            ContentType::Json => serde_json::from_str(&content){{#vendorExtensions.x-rust-header}}.map(|body| {{operationIdCamelCase}}Response { body, {{field}} }){{/vendorExtensions.x-rust-header}}.map_err(Error::from),
+            ContentType::Json => serde_json::from_str(&content).map(|body| {{operationIdCamelCase}}Response { body, headers, raw_headers, status }).map_err(Error::from),
             {{#vendorExtensions.x-supports-plain-text}}
-            ContentType::Text => Ok(content),
+            ContentType::Text => Ok({{operationIdCamelCase}}Response { body: content, headers, raw_headers, status }),
             {{/vendorExtensions.x-supports-plain-text}}
             {{^vendorExtensions.x-supports-plain-text}}
             ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `{{returnType}}`"))),
@@ -82,5 +73,5 @@
                 .ok()
             }
         };
-        Err(Error::ResponseError(Box::new(ResponseContent { status, content, entity })))
+        Err(Error::ResponseError(Box::new(ResponseContent { status, content, entity, headers, raw_headers })))
     }

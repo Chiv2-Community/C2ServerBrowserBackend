@@ -6,11 +6,11 @@ use server_browser_models::*;
 use std::time::Duration;
 
 #[track_caller]
-fn success<T, E>(result: Result<T, Error<E>>) -> T {
+fn success<T, E, H>(result: Result<T, Error<E, H>>) -> T {
     result.unwrap_or_else(|_| panic!("generated operation failed"))
 }
 
-fn status_error<T, E: serde::Serialize>(result: Result<T, Error<E>>, expected: u16) {
+fn status_error<T, E: serde::Serialize, H>(result: Result<T, Error<E, H>>, expected: u16) {
     match result {
         Err(Error::ResponseError(response)) => {
             assert_eq!(response.status.as_u16(), expected);
@@ -42,10 +42,15 @@ async fn generated_client_against_python_backend() {
                 .unwrap(),
         )
     };
-    assert!(!success(api::jwks(&config).await).keys.is_empty());
+    assert!(!success(api::jwks(&config).await).body.keys.is_empty());
     check_disabled_game_admission(&config, &host).await;
-    assert!(success(api::send_swagger(&config).await).contains("openapi:"));
-    assert!(success(api::get_servers(&config).await).servers.is_empty());
+    assert!(success(api::send_swagger(&config).await)
+        .body
+        .contains("openapi:"));
+    assert!(success(api::get_servers(&config).await)
+        .body
+        .servers
+        .is_empty());
     let request = ServerRegistrationRequest::new(
         Chivalry2Ports::new(7777, 7778, 7779),
         "SDK café 🛡".into(),
@@ -54,7 +59,7 @@ async fn generated_client_against_python_backend() {
         1,
         32,
     );
-    let registration = success(api::register(&config, request.clone()).await);
+    let registration = success(api::register(&config, request.clone()).await).body;
     assert_eq!(registration.server.name, request.name);
     assert!(serde_json::to_value(&registration.server)
         .unwrap()
@@ -77,7 +82,7 @@ async fn generated_client_against_python_backend() {
         )
         .await,
     );
-    let listing = success(api::get_servers(&config).await);
+    let listing = success(api::get_servers(&config).await).body;
     assert_eq!(listing.servers.len(), 1);
     assert_eq!(
         matches!(
@@ -100,7 +105,10 @@ async fn generated_client_against_python_backend() {
     check_compatibility(&config, &host, id).await;
     check_advertised_registration(&config, request, diagnostic).await;
     success(api::delete_server(&config, key, id).await);
-    assert!(success(api::get_servers(&config).await).servers.is_empty());
+    assert!(success(api::get_servers(&config).await)
+        .body
+        .servers
+        .is_empty());
     status_error(api::heartbeat(&config, key, id).await, 404);
     status_error(api::delete_server(&config, key, id).await, 404);
     match compat::playfab_client_matchmake(&config, MatchmakeRequest::new(id.clone())).await {
@@ -147,6 +155,7 @@ async fn check_ip_policy(config: &Configuration, admin: &str, host: &str) {
     status_error(api::get_ban_list(config, "").await, 403);
     status_error(api::get_verified_list(config, "wrong").await, 403);
     assert!(success(api::get_ban_list(config, admin).await)
+        .body
         .banned_ips
         .is_empty());
     let bans = IpListRequest {
@@ -155,19 +164,25 @@ async fn check_ip_policy(config: &Configuration, admin: &str, host: &str) {
     };
     assert_eq!(
         success(api::add_to_ban_list(config, admin, bans.clone()).await)
+            .body
             .banned_ips
             .len(),
         2
     );
     for ip in ["203.0.113.4", "2001:db8::4"] {
-        assert!(success(api::check_banned(config, ip).await).banned);
+        assert!(success(api::check_banned(config, ip).await).body.banned);
     }
     assert!(
         success(api::remove_from_ban_list(config, admin, bans).await)
+            .body
             .banned_ips
             .is_empty()
     );
-    assert!(!success(api::check_banned(config, "2001:db8::4").await).banned);
+    assert!(
+        !success(api::check_banned(config, "2001:db8::4").await)
+            .body
+            .banned
+    );
     let verified = IpListRequest {
         verified_ips: Some(vec![host.to_owned()]),
         ..IpListRequest::default()
@@ -175,20 +190,20 @@ async fn check_ip_policy(config: &Configuration, admin: &str, host: &str) {
     success(api::get_verified_list(config, admin).await);
     success(api::add_to_verified_list(config, admin, verified.clone()).await);
     assert_eq!(
-        serde_json::to_value(&success(api::get_servers(config).await).servers[0]).unwrap()
+        serde_json::to_value(&success(api::get_servers(config).await).body.servers[0]).unwrap()
             ["is_verified"],
         true
     );
     success(api::remove_from_verified_list(config, admin, verified).await);
     assert_eq!(
-        serde_json::to_value(&success(api::get_servers(config).await).servers[0]).unwrap()
+        serde_json::to_value(&success(api::get_servers(config).await).body.servers[0]).unwrap()
             ["is_verified"],
         false
     );
 }
 
 async fn check_compatibility(config: &Configuration, host: &str, id: &str) {
-    let games = success(compat::tbio_get_servers(config).await);
+    let games = success(compat::tbio_get_servers(config).await).body;
     assert!(games.success);
     assert_eq!(games.data.games[0].lobby_id, id);
     let address = if host.contains(':') {
@@ -207,12 +222,13 @@ async fn check_compatibility(config: &Configuration, host: &str, id: &str) {
             )
             .await
         )
+        .body
         .success
     );
     let matched = success(
         compat::playfab_client_matchmake(config, MatchmakeRequest::new(id.to_owned())).await,
     );
-    assert_eq!(matched.data.server_hostname, host);
+    assert_eq!(matched.body.data.server_hostname, host);
 }
 
 async fn check_advertised_registration(
@@ -229,10 +245,10 @@ async fn check_advertised_registration(
         version: "1".into(),
         active: Some(true),
     }]);
-    let advertised = success(api::register(config, advertised_request).await);
+    let advertised = success(api::register(config, advertised_request).await).body;
     assert!(advertised.server.password_protected);
     assert_eq!(advertised.server.mods[0].active, Some(true));
-    let games = success(compat::tbio_get_servers(config).await);
+    let games = success(compat::tbio_get_servers(config).await).body;
     let game = games
         .data
         .games
@@ -247,9 +263,9 @@ async fn check_advertised_registration(
         )
         .await,
     );
-    assert_eq!(matched.data.server_hostname, "fd00::5");
+    assert_eq!(matched.body.data.server_hostname, "fd00::5");
     if diagnostic {
-        let listing = success(api::get_servers(config).await);
+        let listing = success(api::get_servers(config).await).body;
         let entry = listing
             .servers
             .iter()

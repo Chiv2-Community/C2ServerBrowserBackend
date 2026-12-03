@@ -70,6 +70,8 @@ def copy_resources(source: Traversable, destination: Path) -> None:
 
 
 def prepare_config(root: Path, directory: Path) -> Path:
+    from server_browser_codegen.headers import metadata
+
     resources = files("server_browser_codegen")
     templates = directory / "templates"
     for name in PACKAGES:
@@ -79,7 +81,15 @@ def prepare_config(root: Path, directory: Path) -> Path:
     for name, source in ENTRYPOINTS.items():
         shutil.copyfile(templates / source, templates / name)
     config = yaml.safe_load(resources.joinpath("config.yaml").read_text())
-    config["inputSpec"] = str(root / "assets/chiv2-server-browser-api.yaml")
+    _, spec = load_contract(root)
+    names = {route["id"]: route["name"] for route in metadata(spec)}
+    for path in spec["paths"].values():
+        for operation in path.values():
+            if isinstance(operation, dict) and operation.get("operationId") in names:
+                operation["x-response-headers"] = names[operation["operationId"]]
+    schema = directory / "schema.yaml"
+    schema.write_text(yaml.safe_dump(spec, sort_keys=False))
+    config["inputSpec"] = str(schema)
     config["templateDir"] = str(templates)
     path = directory / "config.yaml"
     path.write_text(yaml.safe_dump(config, sort_keys=False))
@@ -102,6 +112,9 @@ def prepare_packages(output: Path, spec: dict, contract_text: str) -> None:
         json.dumps(spec, indent=2, sort_keys=True) + "\n"
     )
     (generated / "openapi.yaml").write_text(contract_text)
+    from server_browser_codegen.headers import python_source
+
+    (generated / "response_headers.py").write_text(python_source(spec))
     server = output / "src/server_browser_server"
     adapter = output / "src/server_browser_fastapi"
     for source in (generated / "apis").glob("*.py"):

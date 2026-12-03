@@ -55,7 +55,7 @@ def test_text_decoding_does_not_bypass_json_or_mixed_success_types():
 
 def test_response_header_uses_referenced_shared_schema():
     operation = {
-        "x-rust-response-header": "X-Policy",
+        "operationId": "challenge",
         "responses": {"200": {"$ref": "#/components/responses/Challenge"}},
     }
     spec = {
@@ -73,14 +73,9 @@ def test_response_header_uses_referenced_shared_schema():
         },
     }
     rust.normalize_response_headers(spec)
-    assert operation["x-rust-header"] == {
-        "wire": "X-Policy", "type": "SharedPolicy", "field": "shared_policy",
-        "fallback": "Enabled",
-        "variants": [
-            {"literal": "disabled", "variant": "Disabled", "nondefault": True},
-            {"literal": "enabled", "variant": "Enabled", "nondefault": False},
-        ],
-    }
+    assert operation["x-response-headers"] == "ChallengeHeaders"
+    from server_browser_codegen.headers import metadata
+    assert metadata(spec)[0]["fields"]["policy"]["enum_type"] == "SharedPolicy"
 
 
 def test_generated_header_fallback_uses_nonfirst_schema_default(tmp_path):
@@ -94,8 +89,9 @@ def test_generated_header_fallback_uses_nonfirst_schema_default(tmp_path):
     )
     rust.generate(tmp_path)
     api = (tmp_path / "sdk/rust/server-browser-client/src/apis/api_v1_api.rs").read_text()
-    assert '(Some("disabled"), None) => models::PlayFabValidation::Disabled' in api
-    assert "_ => models::PlayFabValidation::Enabled" in api
+    headers = (tmp_path / "sdk/rust/server-browser-models/src/response_headers.rs").read_text()
+    assert 'Some("\\"enabled\\"")' in headers
+    assert 'raw.len() == 1' in headers
     assert "models::PlayFabValidation::default()" not in api
     assert "pub enum PlayFabValidation" not in api
 

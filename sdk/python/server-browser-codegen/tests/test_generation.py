@@ -64,10 +64,14 @@ def test_generated_drift_check_ignores_bytecode_but_compares_nested_sources(tmp_
 
 def test_templates_are_scoped_to_their_output_package(tmp_path):
     root = tmp_path / "repository with spaces"
+    (root / "assets").mkdir(parents=True)
+    (root / "assets/chiv2-server-browser-api.yaml").write_text(
+        (Path(__file__).resolve().parents[4] / "assets/chiv2-server-browser-api.yaml").read_text()
+    )
     config_path = generation.prepare_config(root, tmp_path / "staged")
     config = yaml.safe_load(config_path.read_text())
     templates = Path(config["templateDir"])
-    assert config["inputSpec"] == str(root / "assets/chiv2-server-browser-api.yaml")
+    assert config["inputSpec"] == str(tmp_path / "staged/schema.yaml")
     assert {path.name for path in templates.iterdir() if path.is_dir()} == set(generation.PACKAGES)
     for name, declaration in config["files"].items():
         owner = name.split("/", 1)[0]

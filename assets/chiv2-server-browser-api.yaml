@@ -71,7 +71,7 @@ paths:
   /api/v1/auth/challenge:
     post:
       operationId: begin_game_join_challenge
-      x-rust-response-header: X-PlayFab-Validation
+      x-response-body-limit: 65536
       tags: [ApiV1]
       summary: Begin a `PlayFab` public-data account-control challenge
       description: |

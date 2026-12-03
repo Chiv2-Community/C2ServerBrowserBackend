@@ -1,0 +1,17 @@
+//! Generated HTTP metadata; not JSON body models.
+fn decode<T: serde::de::DeserializeOwned>(
+    raw: &[String],
+    string: bool,
+    default: Option<&str>,
+) -> Option<T> {
+    let parsed = if raw.len() == 1 {
+        if string {
+            serde_json::from_value(serde_json::Value::String(raw[0].clone())).ok()
+        } else {
+            serde_json::from_str(&raw[0]).ok()
+        }
+    } else {
+        None
+    };
+    parsed.or_else(|| default.and_then(|value| serde_json::from_str(value).ok()))
+}

@@ -85,6 +85,7 @@ async fn client_uses_injected_transport_and_encodes_path_parameter() {
         !api_v1_api::check_banned(&config, "2001:db8::1")
             .await
             .unwrap()
+            .body
             .banned
     );
     let request = server.worker.await.unwrap();
@@ -132,7 +133,7 @@ async fn check_redirect_policy(injected: bool) {
     let request = origin.worker.await.unwrap().to_ascii_lowercase();
     assert!(request.contains("x-chiv2-server-browser-admin-key: redirect-secret\r\n"));
     if injected {
-        assert!(result.unwrap().banned_ips.is_empty());
+        assert!(result.unwrap().body.banned_ips.is_empty());
         let request = captured.expect("injected redirect policy was changed");
         assert!(request.starts_with("GET /capture "));
         assert!(request
@@ -172,7 +173,7 @@ async fn heartbeat_errors_decode_by_status_and_preserve_fallbacks() {
     ] {
         let server = TestServer::new(
             status,
-            "Content-Type: application/json\r\n".into(),
+            "Content-Type: application/json\r\nX-PlayFab-Validation: disabled\r\n".into(),
             body.into(),
         )
         .await;
@@ -180,6 +181,11 @@ async fn heartbeat_errors_decode_by_status_and_preserve_fallbacks() {
             Err(Error::ResponseError(response)) => {
                 assert_eq!(response.status.as_u16(), status);
                 assert_eq!(response.content, body);
+                assert_eq!(
+                    response.headers.play_fab_validation,
+                    Some(server_browser_models::PlayFabValidation::Disabled)
+                );
+                assert_eq!(response.raw_headers["x-playfab-validation"], "disabled");
                 match (status, body, response.entity) {
                     (401, _, Some(HeartbeatError::Status401(_)))
                     | (400, _, Some(HeartbeatError::Status400(_)))
@@ -253,4 +259,80 @@ fn configuration_debug_redacts_urls_and_headers() {
 #[test]
 fn protocol_errors_keep_response_bodies_off_the_stack() {
     assert!(size_of::<Error<api_v1_api::RegisterError>>() <= 32);
+}
+
+#[test]
+fn shared_headers_use_explicit_defaults_and_status_applicability() {
+    use server_browser_models::{BeginGameJoinChallengeHeaders, PlayFabValidation};
+    for raw in [
+        vec![],
+        vec!["unknown"],
+        vec!["Disabled"],
+        vec!["disabled,enabled"],
+        vec!["disabled", "disabled"],
+        vec!["disabled", "\0"],
+    ] {
+        let parsed = BeginGameJoinChallengeHeaders::from_headers(200, |wire| {
+            if wire == "x-playfab-validation" {
+                raw.iter().map(|s| (*s).into()).collect()
+            } else {
+                vec![]
+            }
+        });
+        assert_eq!(parsed.play_fab_validation, Some(PlayFabValidation::Enabled));
+    }
+    let success = BeginGameJoinChallengeHeaders::from_headers(200, |_| vec!["disabled".into()]);
+    assert_eq!(
+        success.play_fab_validation,
+        Some(PlayFabValidation::Disabled)
+    );
+    let error = BeginGameJoinChallengeHeaders::from_headers(503, |_| vec!["no-store".into()]);
+    assert!(error.cache_control.is_none());
+}
+
+#[tokio::test]
+async fn ordinary_large_responses_are_not_challenge_bounded() {
+    let body = "a".repeat(70_000);
+    let server = TestServer::new(200, "Content-Type: text/yaml\r\n".into(), body.clone()).await;
+    let response = api_v1_api::send_swagger(&server.configuration())
+        .await
+        .unwrap();
+    assert_eq!(response.body, body);
+    server.worker.await.unwrap();
+}
+
+#[tokio::test]
+async fn challenge_size_bound_and_error_boundary_are_preserved() {
+    for status in [200, 503] {
+        let server = TestServer::new(
+            status,
+            "Content-Type: application/json\r\nX-PlayFab-Validation: disabled\r\n".into(),
+            " ".repeat(65_537),
+        )
+        .await;
+        let result = api_v1_api::begin_game_join_challenge(
+            &server.configuration(),
+            server_browser_models::GameJoinChallengeRequest::default(),
+        )
+        .await;
+        assert!(
+            matches!(result, Err(Error::Serde(error)) if error.to_string().contains("Response too large"))
+        );
+        server.worker.await.unwrap();
+    }
+    let server = TestServer::new(
+        503,
+        "Content-Type: application/json\r\nX-PlayFab-Validation: disabled\r\n".into(),
+        r#"{"status":"error","message":"unavailable"}"#.into(),
+    )
+    .await;
+    let result = api_v1_api::begin_game_join_challenge(
+        &server.configuration(),
+        server_browser_models::GameJoinChallengeRequest::default(),
+    )
+    .await;
+    assert!(
+        matches!(result, Err(Error::ResponseError(response)) if response.status.as_u16() == 503)
+    );
+    server.worker.await.unwrap();
 }

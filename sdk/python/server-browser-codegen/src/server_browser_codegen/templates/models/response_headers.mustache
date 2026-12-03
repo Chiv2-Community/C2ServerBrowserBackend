@@ -1,0 +1,32 @@
+def decode(operation_id: str, status: int, values: Callable[[str], list[str]]) -> Any:
+    cls, fields, responses = _ROUTES[operation_id]
+    applicable = responses.get(str(status), responses.get("default", []))
+    result = {}
+    for field in applicable:
+        wire, schema, enum_type = fields[field]
+        raw = values(wire)
+        value = schema.get("default")
+        if len(raw) == 1:
+            text = raw[0]
+            parsed: Any
+            try:
+                if schema["type"] == "string":
+                    parsed = text
+                elif schema["type"] == "boolean":
+                    parsed = {"true": True, "false": False}[text]
+                elif schema["type"] == "integer":
+                    parsed = json.loads(text)
+                    if type(parsed) is not int or not -(2**63) <= parsed < 2**63:
+                        raise ValueError("Invalid int64 header")
+                else:
+                    parsed = json.loads(text)
+                    if type(parsed) not in (int, float) or not math.isfinite(parsed):
+                        raise ValueError("Invalid number header")
+                if "enum" not in schema or parsed in schema["enum"]:
+                    value = parsed
+            except (ValueError, KeyError, OverflowError):
+                pass
+        if value is not None and enum_type is not None:
+            value = enum_type(value)
+        result[field] = value
+    return cls(**result)
