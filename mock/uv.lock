@@ -184,7 +184,7 @@ wheels = [
 
 [[package]]
 name = "chivalry2-unofficial-server-browser-mock-host"
-version = "1.3.0a3"
+version = "1.3.0a6"
 source = { editable = "." }
 dependencies = [
     { name = "argparse" },
