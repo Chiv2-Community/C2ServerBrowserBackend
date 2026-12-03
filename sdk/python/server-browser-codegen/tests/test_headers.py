@@ -133,8 +133,8 @@ fn status_and_types() {
 }
 ''')
     subprocess.run(
-        ["cargo", "test", "--offline", "--manifest-path", str(tmp_path / "Cargo.toml")],
-        check=True, capture_output=True, text=True, timeout=120,
+        ["cargo", "test", "--manifest-path", str(tmp_path / "Cargo.toml")],
+        check=True, timeout=120,
     )
 
 
