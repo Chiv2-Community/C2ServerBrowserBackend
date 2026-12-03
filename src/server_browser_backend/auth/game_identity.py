@@ -20,6 +20,9 @@ from server_browser_backend.auth.verifier_session import (
     valid_session,
 )
 
+_PROOF_KEY = "UnchainedJoin_v1"
+_SESSION_ERRORS = {1074: "NotAuthenticated", 1100: "InvalidSessionTicket"}
+
 
 class InvalidGameCredential(Exception):
     """Rejected account-control proof; never includes secrets."""
@@ -101,7 +104,7 @@ class PlayFabIdentityVerifier:
     def _request(self, playfab_id: str, ticket: str) -> dict:
         request = urllib.request.Request(
             self.url,
-            data=json.dumps({"PlayFabId": playfab_id, "Keys": ["UnchainedJoin_v1"]}).encode(),
+            data=json.dumps({"PlayFabId": playfab_id, "Keys": [_PROOF_KEY]}).encode(),
             headers={
                 "Content-Type": "application/json",
                 "X-Authorization": ticket,
@@ -127,11 +130,8 @@ class PlayFabIdentityVerifier:
                     error.code in {400, 401, 403}
                     and isinstance(payload, dict)
                     and type(payload.get("errorCode")) is int
-                    and payload["errorCode"] in {1074, 1100}
-                    and payload.get("error")
-                    == {1074: "NotAuthenticated", 1100: "InvalidSessionTicket"}[
-                        payload["errorCode"]
-                    ]
+                    and payload["errorCode"] in _SESSION_ERRORS
+                    and payload.get("error") == _SESSION_ERRORS[payload["errorCode"]]
                 )
             except (ValueError, OSError, http.client.HTTPException, RecursionError):
                 rejected = False
@@ -166,7 +166,7 @@ class PlayFabIdentityVerifier:
             data = payload["Data"]
             if type(data) is not dict:
                 raise ValueError()
-            record = data.get("UnchainedJoin_v1")
+            record = data.get(_PROOF_KEY)
             if record is None:
                 raise InvalidGameCredential("Account-control proof missing")
             if type(record) is not dict or type(record.get("Value")) is not str:

@@ -110,27 +110,23 @@ def _create_app(mode: AdmissionMode) -> Application:
     ban_list = IpList(admin_key, str(config_dir / "ban_list.txt"))
     verified_list = IpList(admin_key, str(config_dir / "verified_list.txt"))
     policy = RequestPolicy(ban_list, verified_list)
-    verifier_session = _configured_verifier_session() if mode is AdmissionMode.VERIFIED else None
-    audience = environ.get("GAME_JOIN_AUDIENCE") if mode is not AdmissionMode.DISABLED else None
     # Admission keys belong to this service process, just like registrations.
     # Never reload an old private key after a restart.
     game_signing = SigningKeys()
-    if mode is not AdmissionMode.DISABLED and not audience:
-        raise ValueError(
-            "Game join validation requires both an independent verifier session and --game-join-audience"
-        )
-    game_join = (
-        GameJoinService(
+    game_join = None
+    if mode is not AdmissionMode.DISABLED:
+        audience = environ.get("GAME_JOIN_AUDIENCE")
+        if not audience:
+            raise ValueError("Game admission issuance requires --game-join-audience")
+        session = _configured_verifier_session() if mode is AdmissionMode.VERIFIED else None
+        game_join = GameJoinService(
             server_list,
-            PlayFabIdentityVerifier(verifier_session) if verifier_session else None,
-            audience or "",
+            PlayFabIdentityVerifier(session) if session is not None else None,
+            audience,
             signing=game_signing,
         )
-        if audience
-        else None
-    )
-    if isinstance(verifier_session, ManagedVerifierSession):
-        verifier_session.ticket()
+        if isinstance(session, ManagedVerifierSession):
+            session.ticket()
     motd_directory = Path(__file__).resolve().parent / "assets/motd"
     if not motd_directory.exists():
         motd_directory = Path(__file__).resolve().parents[2] / "assets/motd"

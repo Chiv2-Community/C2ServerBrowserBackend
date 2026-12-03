@@ -196,12 +196,10 @@ class GameJoinService:
             ) as binding:
                 if binding != (challenge.server_id, challenge.generation):
                     raise InvalidJoinRegistration()
-            identity = (
-                self.verifier.verify(challenge.playfab_id, challenge.proof)
-                if self.verifier is not None else VerifiedGameIdentity(challenge.playfab_id)
-            )
-            if identity.playfab_id != challenge.playfab_id:
-                raise InvalidGameCredential("Account-control identity mismatch")
+            if self.verifier is not None:
+                identity = self.verifier.verify(challenge.playfab_id, challenge.proof)
+                if identity.playfab_id != challenge.playfab_id:
+                    raise InvalidGameCredential("Account-control identity mismatch")
             # Re-resolve after HTTP. Registration and challenge consumption are
             # coordinated; concurrent completions can mint at most one grant.
             with self.registry.join_target(
@@ -220,6 +218,6 @@ class GameJoinService:
                 ticket, expires = self.signing.issue_game_admission(
                     issuer=self.audience,
                     server_id=challenge.server_id,
-                    playfab_id=identity.playfab_id,
+                    playfab_id=challenge.playfab_id,
                 )
                 return challenge.server_id, ticket, expires
