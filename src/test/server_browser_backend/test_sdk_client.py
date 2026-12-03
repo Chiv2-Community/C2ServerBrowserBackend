@@ -26,7 +26,7 @@ from server_browser_models.models import (
     StatusResponse,
     UpdateRegisteredServer,
 )
-from server_browser_models.runtime import contract
+from server_browser_models.runtime import SchemaValidationError, contract
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -296,6 +296,40 @@ def test_request_preparation_preserves_configured_headers():
     assert defaults == httpx.Headers(
         {"content-type": "text/plain", "x-trace": "original"}
     )
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("operation", ["add_to_ban_list", "remove_from_ban_list"])
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"banned_ips": None, "banned_playfab_ids": []},
+        {"banned_ips": [], "banned_playfab_ids": None},
+        {"banned_playfab_ids": ["ABC\n"]},
+    ],
+)
+def test_client_rejects_invalid_ban_list_requests_before_send(
+    asynchronous, operation, fields
+):
+    def reply(request):
+        pytest.fail(f"Sent invalid ban-list payload: {request.content!r}")
+
+    async def exercise():
+        body = BanListRequest(**fields)
+        transport = httpx.MockTransport(reply)
+        if asynchronous:
+            async with httpx.AsyncClient(transport=transport) as session:
+                sdk = AsyncClient("http://example.test", session=session)
+                with pytest.raises(SchemaValidationError):
+                    await getattr(sdk, operation)(ban_list_request=body)
+        else:
+            with httpx.Client(transport=transport) as session:
+                sdk = Client("http://example.test", session=session)
+                with pytest.raises(SchemaValidationError):
+                    getattr(sdk, operation)(ban_list_request=body)
+
+    asyncio.run(exercise())
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

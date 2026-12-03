@@ -131,17 +131,17 @@ impl Default for {{classname}} {
 {{^isEnum}}
 {{^discriminator}}
 {{#vendorExtensions.x-rust-has-byte-array}}#[serde_as]
-{{/vendorExtensions.x-rust-has-byte-array}}{{#oneOf.isEmpty}}#[derive(Clone, Default, Debug, PartialEq{{^vendorExtensions.x-rust-presence-check}}, Serialize, Deserialize{{/vendorExtensions.x-rust-presence-check}})]
+{{/vendorExtensions.x-rust-has-byte-array}}{{#oneOf.isEmpty}}#[derive(Clone, Default, Debug, PartialEq{{^vendorExtensions.x-rust-object-codec}}, Serialize, Deserialize{{/vendorExtensions.x-rust-object-codec}})]
 pub struct {{{classname}}} {
-{{#vendorExtensions.x-rust-presence-check}}
+{{#vendorExtensions.x-rust-object-codec}}
 {{#vars}}
     {{#description}}
     /// {{{.}}}
     {{/description}}
     pub {{>models/model-field}},
 {{/vars}}
-{{/vendorExtensions.x-rust-presence-check}}
-{{^vendorExtensions.x-rust-presence-check}}
+{{/vendorExtensions.x-rust-object-codec}}
+{{^vendorExtensions.x-rust-object-codec}}
 {{#vars}}
     {{#description}}
     /// {{{.}}}
@@ -149,10 +149,10 @@ pub struct {{{classname}}} {
     {{>models/model-field-serde}}
     pub {{>models/model-field}},
 {{/vars}}
-{{/vendorExtensions.x-rust-presence-check}}
+{{/vendorExtensions.x-rust-object-codec}}
 }
 
-{{#vendorExtensions.x-rust-presence-check}}{{>models/model-presence}}{{/vendorExtensions.x-rust-presence-check}}
+{{#vendorExtensions.x-rust-object-codec}}{{>models/model-object}}{{/vendorExtensions.x-rust-object-codec}}
 {{#vars}}{{#vendorExtensions.x-rust-hex-items}}{{>models/model-hex-items}}{{/vendorExtensions.x-rust-hex-items}}{{/vars}}
 impl {{{classname}}} {
     {{#description}}

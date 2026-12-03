@@ -9,7 +9,7 @@ from urllib.parse import quote
 import httpx
 from server_browser_models import models
 from server_browser_models.response_headers import decode as decode_headers
-from server_browser_models.runtime import DictKeyError, DictTypeError, operation, to_wire
+from server_browser_models.runtime import DictKeyError, DictTypeError, operation, to_wire, validate_model_schema
 
 T = TypeVar("T")
 H = TypeVar("H")
@@ -46,7 +46,7 @@ class ClientDecodeError(ValueError):
 
 
 def request_arguments(operation_id: str, parameters: Mapping[str, Any], body: Any, *, base_url: str = "", default_headers: httpx.Headers | None = None) -> dict[str, Any]:
-    method, path, _, definitions = operation(operation_id)
+    method, path, declaration, definitions = operation(operation_id)
     headers: dict[str, str] = {}
     query: dict[str, Any] = {}
     cookies: dict[str, Any] = {}
@@ -70,6 +70,10 @@ def request_arguments(operation_id: str, parameters: Mapping[str, Any], body: An
     if not isinstance(body, Unset):
         # exclude_unset preserves omitted optional model fields without dropping explicit null.
         value = body.model_dump(mode="json", by_alias=True, exclude_unset=True) if hasattr(body, "model_dump") else to_wire(body)
+        request_schema = declaration.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {})
+        # Validate ban-list bodies without changing other operations' send behavior.
+        if request_schema.get("$ref") == "#/components/schemas/BanListRequest":
+            validate_model_schema("BanListRequest", value)
         arguments["content"] = json.dumps(value).encode()
         headers["Content-Type"] = "application/json"
     if default_headers is not None:

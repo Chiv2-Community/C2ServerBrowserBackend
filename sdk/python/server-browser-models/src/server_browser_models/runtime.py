@@ -71,6 +71,12 @@ def validator(model_name: str) -> OAS30Validator:
     })
 
 
+def validate_model_schema(model_name: str, value: Any) -> None:
+    error = next(validator(model_name).iter_errors(value), None)
+    if error is not None:
+        raise SchemaValidationError(error.message, keyword=error.validator)
+
+
 @dataclass
 class DictKeyError(Exception):
     key: str
@@ -147,9 +153,7 @@ class WireModel(BaseModel):
                 raise DictTypeError(key, None, get_origin(expected) or expected, type(None), value)
             decoded = decode(annotation, value[key], key, value)
             arguments[name] = decoded
-        error = next(validator(cls.__name__).iter_errors(value), None)
-        if error is not None:
-            raise SchemaValidationError(error.message, keyword=error.validator)
+        validate_model_schema(cls.__name__, value)
         return cls(**arguments)
 
 

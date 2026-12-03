@@ -138,6 +138,7 @@ def normalize_model_validation(schemas: dict) -> None:
                     raise ValueError(f"{name}: Rust presence anyOf requires single optional nonnullable fields")
                 properties[fields[0]]["x-rust-presence-field"] = True
             schema["x-rust-presence-check"] = True
+            schema["x-rust-object-codec"] = True
 
         for field, prop in properties.items():
             items = prop.get("items", {})
@@ -157,6 +158,7 @@ def normalize_model_validation(schemas: dict) -> None:
                 "max": items["maxLength"],
                 "allow-lowercase": pattern == "[^0-9A-Fa-f]",
             }
+            schema["x-rust-object-codec"] = True
 
     normalize_presence_anyof(schemas)
 

@@ -75,6 +75,26 @@ fn ban_list_request_requires_at_least_one_list() {
 }
 
 #[test]
+fn ban_list_request_rejects_positional_arrays() {
+    for wire in [r#"[["127.0.0.1"],["abc"]]"#, "[[],[]]"] {
+        assert!(
+            serde_json::from_str::<BanListRequest>(wire).is_err(),
+            "{wire}"
+        );
+    }
+}
+
+#[test]
+fn ban_list_response_rejects_positional_arrays() {
+    for wire in [r#"[["127.0.0.1"],["ABC"]]"#, "[[],[]]", "[[]]"] {
+        assert!(
+            serde_json::from_str::<BanListResponse>(wire).is_err(),
+            "{wire}"
+        );
+    }
+}
+
+#[test]
 fn ban_list_fields_reject_explicit_null() {
     for wire in [
         r#"{"banned_ips":null}"#,

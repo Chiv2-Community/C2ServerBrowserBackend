@@ -12,18 +12,57 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub struct BanListResponse {
-    #[serde(rename = "banned_ips")]
     pub banned_ips: Vec<String>,
     /// Banned `PlayFab` IDs in uppercase. Older servers may omit this field.
+    pub banned_playfab_ids: Option<Vec<String>>,
+}
+
+// Remote derive keeps the wire layout private and serializes without cloning.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "BanListResponse", rename = "BanListResponse")]
+struct Wire {
+    #[serde(rename = "banned_ips")]
+    banned_ips: Vec<String>,
     #[serde(
         rename = "banned_playfab_ids",
         skip_serializing_if = "Option::is_none",
         default,
         with = "hex_items_banned_playfab_ids"
     )]
-    pub banned_playfab_ids: Option<Vec<String>>,
+    banned_playfab_ids: Option<Vec<String>>,
+}
+
+impl Serialize for BanListResponse {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Wire::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for BanListResponse {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for ObjectVisitor {
+            type Value = BanListResponse;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str(concat!("a ", stringify!(BanListResponse), " object"))
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let deserializer = serde::de::value::MapAccessDeserializer::new(map);
+                Wire::deserialize(deserializer)
+            }
+        }
+
+        // Struct derives also accept sequences; this visitor accepts only maps.
+        deserializer.deserialize_map(ObjectVisitor)
+    }
 }
 
 mod hex_items_banned_playfab_ids {

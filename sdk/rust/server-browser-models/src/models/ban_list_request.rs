@@ -62,11 +62,30 @@ impl Serialize for BanListRequest {
 
 impl<'de> Deserialize<'de> for BanListRequest {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = Wire::deserialize(deserializer)?;
-        value
-            .validate_presence()
-            .map_err(serde::de::Error::custom)?;
-        Ok(value)
+        struct ObjectVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for ObjectVisitor {
+            type Value = BanListRequest;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str(concat!("a ", stringify!(BanListRequest), " object"))
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let deserializer = serde::de::value::MapAccessDeserializer::new(map);
+                let value = Wire::deserialize(deserializer)?;
+                value
+                    .validate_presence()
+                    .map_err(serde::de::Error::custom)?;
+                Ok(value)
+            }
+        }
+
+        // Struct derives also accept sequences; this visitor accepts only maps.
+        deserializer.deserialize_map(ObjectVisitor)
     }
 }
 
