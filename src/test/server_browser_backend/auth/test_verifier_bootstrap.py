@@ -104,7 +104,6 @@ def test_approval_budget_at_http_boundary(tmp_path, monkeypatch, phase, cached):
             {
                 "version": 1,
                 "steam_refresh_token": "private-existing-refresh",
-                "steam_access_token": "private-existing-access",
                 "playfab_id": "ABC",
                 "playfab_session_ticket": "private-existing-session",
                 "updated_at": 1,
@@ -160,7 +159,7 @@ def test_approval_budget_at_http_boundary(tmp_path, monkeypatch, phase, cached):
         login.assert_awaited_once_with("private-refresh")
         saved = read_credentials(path)
         assert saved["playfab_id"] == "DEF"
-        assert saved["steam_access_token"] == "private-access"
+        assert "steam_access_token" not in json.loads(path.read_bytes())
     else:
         error = KeyboardInterrupt if phase == "cancel" else SessionUnavailable
         with pytest.raises(error):
@@ -198,7 +197,7 @@ def test_bootstrap_saves_tokens_only_for_expected_account(
     if existing:
         write_credentials(path, {
             "version": 1, "playfab_id": "123", "steam_refresh_token": "old-refresh",
-            "steam_access_token": "old-access", "playfab_session_ticket": "old-session",
+            "playfab_session_ticket": "old-session",
             "updated_at": 1,
         })
         original = path.read_bytes()
@@ -223,7 +222,7 @@ def test_bootstrap_saves_tokens_only_for_expected_account(
         value = read_credentials(path)
         assert value["playfab_id"] == "ABC"
         assert value["steam_refresh_token"] == "private-rotated"
-        assert value["steam_access_token"] == "private-access"
+        assert "steam_access_token" not in json.loads(path.read_bytes())
         assert value["playfab_session_ticket"] == "private-session"
     else:
         with pytest.raises(SessionUnavailable):
@@ -258,7 +257,7 @@ def test_concurrent_first_bootstrap_preserves_first_publication(tmp_path, monkey
     monkeypatch.delenv("GAME_JOIN_VERIFIER_PLAYFAB_ID", raising=False)
     winner = {
         "version": 1, "playfab_id": "ABC", "steam_refresh_token": "winner-refresh",
-        "steam_access_token": "winner-access", "playfab_session_ticket": "winner-session",
+        "playfab_session_ticket": "winner-session",
         "updated_at": 1,
     }
 

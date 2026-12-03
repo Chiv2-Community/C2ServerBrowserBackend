@@ -23,7 +23,8 @@ Replacement QR challenges are rendered again while approval is pending.
 
 After approval, the command acquires a PlayFab session and atomically writes:
 
-- Steam refresh and access tokens.
+- Steam refresh token. Older files containing a Steam access token are still
+  readable; the next successful login or renewal drops it.
 - PlayFab session ticket and account ID.
 - Session creation time for renewal scheduling.
 

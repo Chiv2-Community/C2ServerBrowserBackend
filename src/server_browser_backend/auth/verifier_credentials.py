@@ -46,8 +46,9 @@ def validate_credentials(value: object) -> dict:
         or not 0 <= updated_at <= sys.float_info.max
     ):
         raise SessionUnavailable()
-    for name in ("steam_refresh_token", "steam_access_token"):
-        validate_steam_token(value.get(name))
+    validate_steam_token(value.get("steam_refresh_token"))
+    if "steam_access_token" in value:  # Legacy version-1 files.
+        validate_steam_token(value["steam_access_token"])
     return value
 
 
@@ -78,7 +79,9 @@ def read_credentials(path: Path) -> dict:
 def write_credentials(
     path: Path, value: dict, *, create_only: bool = False, renewing: dict | None = None
 ) -> None:
-    raw = json.dumps(validate_credentials(value)).encode("utf-8")
+    record = validate_credentials(value).copy()
+    record.pop("steam_access_token", None)
+    raw = json.dumps(record).encode("utf-8")
     if len(raw) > _MAX_SESSION_BYTES:
         raise SessionUnavailable()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

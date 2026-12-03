@@ -142,7 +142,6 @@ def bootstrap(timeout: float) -> None:
         {
             "version": 1,
             "steam_refresh_token": session["SteamRefreshToken"],
-            "steam_access_token": tokens["access_token"],
             "playfab_id": session["PlayFabId"],
             "playfab_session_ticket": session["SessionTicket"],
             "updated_at": time.time(),

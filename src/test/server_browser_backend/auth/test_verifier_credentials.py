@@ -20,7 +20,6 @@ def saved_session(tmp_path):
     value = {
         "version": 1,
         "steam_refresh_token": "private-refresh",
-        "steam_access_token": "private-access",
         "playfab_id": "ABC",
         "playfab_session_ticket": "private-session",
         "updated_at": time.time(),
@@ -59,11 +58,8 @@ def test_first_publication_cannot_be_clobbered(saved_session, monkeypatch):
 
 def test_oversized_encoded_update_preserves_saved_session(saved_session):
     path, value = saved_session
-    escaped_token = '"' * 16384
     with pytest.raises(SessionUnavailable):
-        write_credentials(path, {
-            **value, "steam_refresh_token": escaped_token, "steam_access_token": escaped_token,
-        })
+        write_credentials(path, {**value, "padding": "x" * 65536})
     assert read_credentials(path) == value
 
 
@@ -116,6 +112,8 @@ def test_renewal_preserves_account_and_updates_saved_tokens(
     saved_session, monkeypatch, success
 ):
     path, value = saved_session
+    legacy = {**value, "steam_access_token": "private-legacy-access"}
+    path.write_text(json.dumps(legacy))
     monkeypatch.setattr(
         steamio_login,
         "_login",
@@ -132,11 +130,11 @@ def test_renewal_preserves_account_and_updates_saved_tokens(
         updated = read_credentials(path)
         assert updated["steam_refresh_token"] == "rotated-refresh"
         assert updated["playfab_session_ticket"] == "replacement"
-        assert updated["steam_access_token"] == value["steam_access_token"]
+        assert "steam_access_token" not in json.loads(path.read_bytes())
     else:
         with pytest.raises(SessionUnavailable):
             asyncio.run(steamio_login._stored_login(path))
-        assert read_credentials(path) == value
+        assert read_credentials(path) == legacy
 
 
 @pytest.fixture
