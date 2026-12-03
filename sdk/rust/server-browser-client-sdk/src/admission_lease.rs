@@ -16,68 +16,6 @@ struct Lease {
     deadline: Option<Instant>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::Duration;
-
-    const ISSUER: &str = "https://browser.example";
-    const SERVER: &str = "18e532b1-6733-4b5a-9ffb-1cd7838bc7e4";
-
-    #[test]
-    fn pause_expiry_and_renewal_preserve_the_verifier() {
-        let state = AdmissionLease::default();
-        assert_eq!(state.verify("bad"), Err(AdmissionError::KeysUnavailable));
-        state
-            .publish(
-                ISSUER,
-                Some(SERVER),
-                Some(Instant::now() + Duration::from_secs(60)),
-                None,
-            )
-            .unwrap();
-        let original = state.verifier_for_refresh().unwrap();
-        assert_eq!(state.verify("bad"), Err(AdmissionError::Rejected));
-        state.pause();
-        assert_eq!(state.consume("bad"), Err(AdmissionError::KeysUnavailable));
-        for deadline in [
-            None,
-            Some(Instant::now()),
-            Some(Instant::now() + Duration::from_secs(60)),
-        ] {
-            state.publish(ISSUER, Some(SERVER), deadline, None).unwrap();
-            assert!(Arc::ptr_eq(
-                &original,
-                &state.verifier_for_refresh().unwrap()
-            ));
-        }
-        assert_eq!(state.consume("bad"), Err(AdmissionError::Rejected));
-    }
-
-    #[test]
-    fn new_registration_isolated_from_old_refreshes_and_invalid_publications() {
-        let state = AdmissionLease::default();
-        state.publish(ISSUER, Some(SERVER), None, None).unwrap();
-        let old = state.verifier_for_refresh().unwrap();
-        state
-            .publish(
-                ISSUER,
-                Some("18e532b1-6733-4b5a-9ffb-1cd7838bc7e5"),
-                None,
-                None,
-            )
-            .unwrap();
-        let new = state.verifier_for_refresh().unwrap();
-        assert!(!Arc::ptr_eq(&old, &new));
-        old.replace_keys(JwksResponse::new(vec![])).unwrap();
-        assert!(Arc::ptr_eq(&new, &state.verifier_for_refresh().unwrap()));
-        assert!(state.publish(ISSUER, Some("invalid"), None, None).is_err());
-        assert!(state.verifier_for_refresh().is_none());
-        state.publish(ISSUER, None, None, None).unwrap();
-        assert_eq!(state.verify("bad"), Err(AdmissionError::KeysUnavailable));
-    }
-}
-
 /// Lease gating and replay state shared by registration and native login hooks.
 #[derive(Debug, Default)]
 pub struct AdmissionLease {
@@ -183,5 +121,67 @@ impl AdmissionLease {
         };
         drop(guard);
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    const ISSUER: &str = "https://browser.example";
+    const SERVER: &str = "18e532b1-6733-4b5a-9ffb-1cd7838bc7e4";
+
+    #[test]
+    fn pause_expiry_and_renewal_preserve_the_verifier() {
+        let state = AdmissionLease::default();
+        assert_eq!(state.verify("bad"), Err(AdmissionError::KeysUnavailable));
+        state
+            .publish(
+                ISSUER,
+                Some(SERVER),
+                Some(Instant::now() + Duration::from_secs(60)),
+                None,
+            )
+            .unwrap();
+        let original = state.verifier_for_refresh().unwrap();
+        assert_eq!(state.verify("bad"), Err(AdmissionError::Rejected));
+        state.pause();
+        assert_eq!(state.consume("bad"), Err(AdmissionError::KeysUnavailable));
+        for deadline in [
+            None,
+            Some(Instant::now()),
+            Some(Instant::now() + Duration::from_secs(60)),
+        ] {
+            state.publish(ISSUER, Some(SERVER), deadline, None).unwrap();
+            assert!(Arc::ptr_eq(
+                &original,
+                &state.verifier_for_refresh().unwrap()
+            ));
+        }
+        assert_eq!(state.consume("bad"), Err(AdmissionError::Rejected));
+    }
+
+    #[test]
+    fn new_registration_isolated_from_old_refreshes_and_invalid_publications() {
+        let state = AdmissionLease::default();
+        state.publish(ISSUER, Some(SERVER), None, None).unwrap();
+        let old = state.verifier_for_refresh().unwrap();
+        state
+            .publish(
+                ISSUER,
+                Some("18e532b1-6733-4b5a-9ffb-1cd7838bc7e5"),
+                None,
+                None,
+            )
+            .unwrap();
+        let new = state.verifier_for_refresh().unwrap();
+        assert!(!Arc::ptr_eq(&old, &new));
+        old.replace_keys(JwksResponse::new(vec![])).unwrap();
+        assert!(Arc::ptr_eq(&new, &state.verifier_for_refresh().unwrap()));
+        assert!(state.publish(ISSUER, Some("invalid"), None, None).is_err());
+        assert!(state.verifier_for_refresh().is_none());
+        state.publish(ISSUER, None, None, None).unwrap();
+        assert_eq!(state.verify("bad"), Err(AdmissionError::KeysUnavailable));
     }
 }

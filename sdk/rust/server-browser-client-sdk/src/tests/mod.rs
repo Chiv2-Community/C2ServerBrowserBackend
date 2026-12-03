@@ -67,7 +67,6 @@ impl Fake {
     }
 }
 
-#[path = "registration_admission_tests.rs"]
 mod admissions;
 impl RegistrationTransport for Arc<Fake> {
     async fn register(

@@ -3,8 +3,6 @@
 #![deny(missing_docs, missing_debug_implementations)]
 pub mod admission;
 pub mod admission_lease;
-#[cfg(test)]
-mod admission_test_support;
 pub mod playfab;
 mod registration_admission;
 pub mod transport;
@@ -526,9 +524,6 @@ impl<T, C> Drop for Registration<T, C> {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Default)]
 struct Pending {
     cancelled: bool,
@@ -585,3 +580,8 @@ impl RegistrationControl {
         self.inner.wake.notify_one();
     }
 }
+
+#[cfg(test)]
+mod admission_test_support;
+#[cfg(test)]
+mod tests;
