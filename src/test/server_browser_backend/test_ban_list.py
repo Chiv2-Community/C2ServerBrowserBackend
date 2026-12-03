@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
 import pytest
 
 from server_browser_backend.ban_list import BanList
@@ -24,6 +27,44 @@ def test_mixed_ban_list_loads_existing_ip_file_and_persists_account_changes(tmp_
     assert reloaded.playfab_ids.contains("aBc123")
     assert reloaded.snapshot("key") == (["192.0.2.0/24", "2001:db8::/32"], ["ABC123"])
     assert path.read_bytes() == before
+
+
+def test_snapshot_waits_for_mixed_ban_update(tmp_path, monkeypatch):
+    bans = make_ban_list(tmp_path)
+    lock = bans._publication_lock
+    between_writes, snapshot_attempted = Event(), Event()
+    change_accounts = bans.playfab_ids.change_entries
+
+    class ObservedLock:
+        def __enter__(self):
+            if between_writes.is_set():
+                snapshot_attempted.set()
+            lock.acquire()
+
+        def __exit__(self, *_):
+            lock.release()
+
+    def pause_before_accounts(*args, **kwargs):
+        between_writes.set()
+        assert snapshot_attempted.wait(5)
+        return change_accounts(*args, **kwargs)
+
+    object.__setattr__(bans, "_publication_lock", ObservedLock())
+    monkeypatch.setattr(bans.playfab_ids, "change_entries", pause_before_accounts)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        update = pool.submit(
+            bans.change_bans, "key", ["192.0.2.1"], ["abc"], remove=False
+        )
+        try:
+            assert between_writes.wait(5)
+            snapshot = bans.snapshot("key")
+        finally:
+            # Also release the writer if snapshot bypasses the guard.
+            snapshot_attempted.set()
+        assert update.result(timeout=5)
+
+    assert snapshot == (["192.0.2.1/32"], ["ABC"])
 
 
 @pytest.mark.parametrize("remove", [False, True])

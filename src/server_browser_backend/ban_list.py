@@ -57,7 +57,7 @@ class BanList:
             )
 
     def snapshot(self, key: str) -> tuple[list[str], list[str]]:
-        return (
-            sorted(map(str, self.ips.get_all(key))),
-            sorted(self.playfab_ids.get_all(key)),
-        )
+        with self._publication_lock:
+            ips = self.ips.get_all(key)
+            playfab_ids = self.playfab_ids.get_all(key)
+        return sorted(map(str, ips)), sorted(playfab_ids)

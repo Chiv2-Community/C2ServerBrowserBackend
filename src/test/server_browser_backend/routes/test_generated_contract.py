@@ -20,7 +20,7 @@ from server_browser_server.apis.chiv2_compat_api_base import BaseChiv2CompatApi 
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
 from server_browser_models.models import Mod, ServerListResponse, ServerRegistrationRequest, ServerResponseWithIP
-from server_browser_models.runtime import DictKeyError, DictTypeError, WireModel, contract, to_wire
+from server_browser_models.runtime import DictKeyError, DictTypeError, SchemaValidationError, WireModel, contract, to_wire
 from server_browser_fastapi.runtime import parameter_definition, read_parameter
 from server_browser_backend.routes.shared import ADMIN_KEY_HEADER, KEY_HEADER
 from server_browser_backend.routes.api_v1 import BrowserApi
@@ -142,6 +142,22 @@ def test_generated_defaults_and_nested_decoding():
 def test_generated_decoding_rejects_wrong_types(field, value):
     with pytest.raises(DictTypeError):
         ServerRegistrationRequest.from_json({**REGISTRATION, field: value})
+
+
+@pytest.mark.parametrize("playfab_id", ["ABC123\n", "abc123", "ABCG", "", "A" * 65])
+def test_ban_list_response_decoding_rejects_invalid_playfab_ids(playfab_id):
+    with pytest.raises(SchemaValidationError):
+        models.BanListResponse.from_json(
+            {"banned_ips": [], "banned_playfab_ids": [playfab_id]}
+        )
+
+
+@pytest.mark.parametrize("playfab_ids", [[], ["A", "0123456789ABCDEF" * 4]])
+def test_ban_list_response_decoding_accepts_uppercase_playfab_ids(playfab_ids):
+    response = models.BanListResponse.from_json(
+        {"banned_ips": [], "banned_playfab_ids": playfab_ids}
+    )
+    assert response.banned_playfab_ids == playfab_ids
 
 
 def test_required_fields_are_not_silently_defaulted():

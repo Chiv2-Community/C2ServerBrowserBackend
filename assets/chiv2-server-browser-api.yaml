@@ -1237,7 +1237,10 @@ components:
           description: Banned `PlayFab` IDs in uppercase. Older servers may omit this field.
           items:
             type: string
-            pattern: '^[0-9A-F]{1,64}$'
+            minLength: 1
+            maxLength: 64
+            not:
+              pattern: '[^0-9A-F]'
     BanListRequest:
       type: object
       description: Supply at least one of `banned_ips` and `banned_playfab_ids`. All entries are validated before writing. Each list is persisted independently.
