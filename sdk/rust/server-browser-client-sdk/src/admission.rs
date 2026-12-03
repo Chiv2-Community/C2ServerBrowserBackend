@@ -8,7 +8,7 @@
 
 use crate::models::{GameAdmissionClaims, JwksResponse};
 use base64::Engine;
-use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
+use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use std::{
     collections::HashMap,
     fmt,
@@ -47,6 +47,16 @@ struct State {
     keys: HashMap<String, DecodingKey>,
     refreshed: Option<std::time::Instant>,
     consumed: HashMap<String, i64>,
+}
+
+// jsonwebtoken ignores unknown JOSE extensions. Admissions permit only these fields.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AdmissionHeader {
+    #[serde(rename = "alg")]
+    _algorithm: Algorithm, // decode enforces the pinned algorithm after key lookup.
+    kid: String,
+    typ: String,
 }
 
 /// Signature validation and replay consumption happen synchronously without I/O.
@@ -224,30 +234,26 @@ impl AdmissionVerifier {
         now: i64,
         consume: bool,
     ) -> Result<GameAdmissionClaims, AdmissionError> {
-        if token.is_empty() || token.len() > MAX_TOKEN_BYTES {
+        if token.len() > MAX_TOKEN_BYTES {
             return Err(AdmissionError::Rejected);
         }
-        // Check unsupported JOSE extensions rather than silently ignoring them.
-        let raw_header = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .decode(token.split('.').next().ok_or(AdmissionError::Rejected)?)
+        let (message, _) = token.rsplit_once('.').ok_or(AdmissionError::Rejected)?;
+        let (encoded, _) = message.rsplit_once('.').ok_or(AdmissionError::Rejected)?;
+        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(encoded)
             .map_err(|_| AdmissionError::Rejected)?;
-        let raw_header: serde_json::Value =
-            serde_json::from_slice(&raw_header).map_err(|_| AdmissionError::Rejected)?;
-        if !raw_header.as_object().is_some_and(|fields| {
-            fields
-                .keys()
-                .all(|name| matches!(name.as_str(), "alg" | "kid" | "typ"))
-        }) {
+        // A serde struct alone would also accept a positional array.
+        if !bytes.trim_ascii_start().starts_with(b"{") {
             return Err(AdmissionError::Rejected);
         }
-        let header = decode_header(token).map_err(|_| AdmissionError::Rejected)?;
-        if header.typ.as_deref() != Some("unchained-game-join+jwt") {
+        let header: AdmissionHeader =
+            serde_json::from_slice(&bytes).map_err(|_| AdmissionError::Rejected)?;
+        if header.typ != "unchained-game-join+jwt"
+            || header.kid.is_empty()
+            || header.kid.len() > 128
+        {
             return Err(AdmissionError::Rejected);
         }
-        let kid = header
-            .kid
-            .filter(|kid| !kid.is_empty() && kid.len() <= 128)
-            .ok_or(AdmissionError::Rejected)?;
         let mut state = self
             .state
             .lock()
@@ -260,7 +266,7 @@ impl AdmissionVerifier {
         }
         let key = state
             .keys
-            .get(&kid)
+            .get(&header.kid)
             .ok_or(AdmissionError::KeysUnavailable)?;
         let claims = decode::<GameAdmissionClaims>(token, key, &self.validation)
             .map_err(|_| AdmissionError::Rejected)?
@@ -273,12 +279,10 @@ impl AdmissionVerifier {
                 .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b));
         if claims.version != 2
             || !playfab
-            || claims.iat < 0
             || claims.nbf != claims.iat
             // jsonwebtoken accepts exp == now; admissions expire at that second.
             || claims.exp <= now
-            || claims.exp <= claims.iat
-            || claims.exp.saturating_sub(claims.iat) > 60
+            || !(1..=60).contains(&claims.exp.saturating_sub(claims.iat))
             || !canonical_uuid(&claims.jti)
         {
             return Err(AdmissionError::Rejected);

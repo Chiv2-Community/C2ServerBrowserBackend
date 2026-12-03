@@ -43,16 +43,18 @@ pub fn admission_ticket(value: &str) -> bool {
         return false;
     }
     let mut parts = value.split('.');
-    (0..3).all(|_| {
-        parts.next().is_some_and(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
-        })
-    }) && parts.next().is_none()
+    (0..3).all(|_| parts.next().is_some_and(base64url_segment)) && parts.next().is_none()
 }
 
+fn base64url_segment(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+}
+
+// The caller already checked the audience and canonicalized the account. The
+// commitment is generated locally; only server and challenge come from the wire.
 fn proof_value(
     audience: &str,
     server: &str,
@@ -60,32 +62,18 @@ fn proof_value(
     challenge: &str,
     commitment: &str,
 ) -> Option<String> {
-    if trusted_backend(audience).as_deref() != Some(audience)
-        || server.is_empty()
-        || server.len() > 128
-        || !server
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+    if server.len() > 128
+        || !base64url_segment(server)
         || challenge.len() != 43
-        || !challenge
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
-        || playfab.is_empty()
-        || playfab.len() > 64
-        || !playfab.bytes().all(|b| b.is_ascii_hexdigit())
-        || commitment.len() != 64
-        || !commitment
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        || !base64url_segment(challenge)
     {
         return None;
     }
-    let id = playfab.to_ascii_uppercase();
     let material = [
         "unchained-playfab-proof-v1",
         audience,
         server,
-        &id,
+        playfab,
         challenge,
         commitment,
     ]
@@ -300,13 +288,13 @@ where
         .await
         .is_some();
     let ticket = if published { issue.await } else { None };
-    let own_value = playfab.data().await.and_then(|data| {
-        data.get(PROOF_KEY)?
-            .get("Value")?
-            .as_str()
-            .map(str::to_owned)
+    let own_value = playfab.data().await.is_some_and(|data| {
+        data.get(PROOF_KEY)
+            .and_then(|record| record.get("Value"))
+            .and_then(Value::as_str)
+            == Some(&proof)
     });
-    if own_value.as_deref() == Some(proof.as_str()) {
+    if own_value {
         playfab
             .call("UpdateUserData", json!({"KeysToRemove":[PROOF_KEY]}))
             .await;

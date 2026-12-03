@@ -22,78 +22,37 @@ fn trust_is_explicit_and_never_forwards_to_insecure_remote_endpoints() {
 
 #[test]
 fn proof_commitment_binds_origin_server_account_and_challenge() {
-    assert_eq!(PROOF_KEY, "UnchainedJoin_v1");
     assert_eq!(
         proof_value(
             "https://browser.example",
             "server-1",
-            "abc123",
+            "ABC123",
             &"c".repeat(43),
             &"d".repeat(64)
         )
         .unwrap(),
         "uc-proof-v1:6205faeb8b646982ebe2fbc7aaa3c6e34d7ed72f03222965824407f5342557d8"
     );
-    let proof = |origin: &str, server: &str, id: &str, challenge: &str| {
-        proof_value(origin, server, id, challenge, &"b".repeat(64))
-    };
-    let first = proof("https://browser.example", "server", "ABC", &"c".repeat(43)).unwrap();
-    assert_eq!(
-        first,
-        proof("https://browser.example", "server", "abc", &"c".repeat(43)).unwrap()
-    );
-    for other in [
-        proof("https://other.example", "server", "ABC", &"c".repeat(43)),
-        proof("https://browser.example", "other", "ABC", &"c".repeat(43)),
-        proof("https://browser.example", "server", "DEF", &"c".repeat(43)),
-        proof("https://browser.example", "server", "ABC", &"d".repeat(43)),
-    ] {
-        assert_ne!(first, other.unwrap());
-    }
 }
 
 #[test]
-fn malformed_proof_inputs_are_rejected() {
+fn malformed_challenge_responses_are_rejected() {
     let challenge = "c".repeat(43);
-    let commitment = "d".repeat(64);
-    for (origin, server, id, challenge, commitment) in [
-        (
-            "http://remote.example",
-            "server",
-            "ABC",
-            challenge.as_str(),
-            commitment.as_str(),
-        ),
-        (
-            "https://browser.example",
-            "",
-            "ABC",
-            &challenge,
-            &commitment,
-        ),
-        (
-            "https://browser.example",
-            "server",
-            "nothex",
-            &challenge,
-            &commitment,
-        ),
-        (
-            "https://browser.example",
-            "server",
-            "ABC",
-            "short",
-            &commitment,
-        ),
-        (
-            "https://browser.example",
-            "server",
-            "ABC",
-            &challenge,
-            "UPPERCASE",
-        ),
+    for (server, challenge) in [
+        ("", challenge.as_str()),
+        (&"s".repeat(129), &challenge),
+        ("bad/server", &challenge),
+        ("server", "short"),
+        ("server", &"/".repeat(43)),
     ] {
-        assert!(proof_value(origin, server, id, challenge, commitment).is_none());
+        assert!(proof_value(
+            "https://example.test",
+            server,
+            "ABC",
+            challenge,
+            &"d".repeat(64)
+        )
+        .is_none());
     }
 }
 

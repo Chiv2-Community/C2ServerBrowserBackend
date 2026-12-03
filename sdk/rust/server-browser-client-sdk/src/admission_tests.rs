@@ -1,38 +1,11 @@
 use super::*;
-use crate::models::Jwk;
-use jsonwebtoken::{encode, EncodingKey, Header};
-use rsa::{pkcs1::EncodeRsaPrivateKey, traits::PublicKeyParts, RsaPrivateKey};
+use crate::admission_test_support::{jwks_server, keys};
+use jsonwebtoken::{encode, Header};
 use serde_json::{json, Value};
-use std::sync::{Arc, Barrier, OnceLock};
+use std::sync::{Arc, Barrier};
 
 const SERVER: &str = "18e532b1-6733-4b5a-9ffb-1cd7838bc7e4";
 const ISSUER: &str = "https://browser.example";
-fn jwks_server(responses: Vec<(u16, Vec<u8>)>) -> (String, std::thread::JoinHandle<()>) {
-    use std::io::{Read, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}", listener.local_addr().unwrap());
-    let thread = std::thread::spawn(move || {
-        for (status, body) in responses {
-            let (mut stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
-                .unwrap();
-            let mut request = [0u8; 4096];
-            let size = stream.read(&mut request).unwrap();
-            assert!(std::str::from_utf8(&request[..size])
-                .unwrap()
-                .starts_with("GET /api/v1/auth/jwks.json "));
-            write!(
-                stream,
-                "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            )
-            .unwrap();
-            stream.write_all(&body).unwrap();
-        }
-    });
-    (issuer, thread)
-}
 
 #[tokio::test]
 async fn http_key_refresh_replaces_keys_without_clearing_replays() {
@@ -90,26 +63,6 @@ async fn http_key_refresh_rejects_failed_malformed_and_oversized_responses() {
     }
 }
 
-fn keys() -> &'static (EncodingKey, Jwk) {
-    static KEYS: OnceLock<(EncodingKey, Jwk)> = OnceLock::new();
-    KEYS.get_or_init(|| {
-        let key = RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap();
-        let der = key.to_pkcs1_der().unwrap();
-        let encode = |bytes: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
-        (
-            EncodingKey::from_rsa_der(der.as_bytes()),
-            Jwk::new(
-                "RSA".into(),
-                "RS256".into(),
-                "sig".into(),
-                "key".into(),
-                encode(&key.n().to_bytes_be()),
-                encode(&key.e().to_bytes_be()),
-            ),
-        )
-    })
-}
-
 fn claims(issued: i64) -> Value {
     json!({"iss": ISSUER, "aud": format!("urn:unchained:server:{SERVER}"),
         "sub": "ABC123", "purpose": "unchained.game-join", "version": 2,
@@ -130,6 +83,37 @@ fn verifier() -> AdmissionVerifier {
         .replace_keys(JwksResponse::new(vec![keys().1.clone()]))
         .unwrap();
     verifier
+}
+
+#[test]
+fn only_rs256_signatures_are_accepted() {
+    let now = AdmissionVerifier::now().unwrap();
+    let verifier = verifier();
+    for (algorithm, accepted) in [(Algorithm::RS256, true), (Algorithm::PS256, false)] {
+        let mut header = Header::new(algorithm);
+        header.kid = Some("key".into());
+        header.typ = Some("unchained-game-join+jwt".into());
+        let ticket = encode(&header, &claims(now), &keys().0).unwrap();
+        assert_eq!(verifier.verify(&ticket).is_ok(), accepted, "{algorithm:?}");
+    }
+}
+
+#[test]
+fn malformed_headers_are_rejected_before_key_lookup() {
+    let verifier = AdmissionVerifier::new(ISSUER, SERVER).unwrap();
+    for header in [
+        r#"{"alg":"RS256","kid":"key","typ":"JWT"}"#,
+        r#"{"alg":"RS256","kid":"key","typ":"unchained-game-join+jwt","crit":[]}"#,
+        r#"{"alg":"RS256","kid":"key","kid":"key","typ":"unchained-game-join+jwt"}"#,
+        r#"["RS256","key","unchained-game-join+jwt"]"#,
+    ] {
+        let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(header);
+        assert_eq!(
+            verifier.verify(&format!("{encoded}.e30.AA")),
+            Err(AdmissionError::Rejected),
+            "{header}"
+        );
+    }
 }
 
 #[test]
@@ -160,21 +144,9 @@ fn early_verification_does_not_consume_or_bypass_final_validation() {
 }
 
 #[test]
-fn early_verification_rechecks_keys_and_claims() {
+fn consumption_rechecks_keys_after_preview() {
     let now = AdmissionVerifier::now().unwrap();
     let verifier = verifier();
-    for (field, value) in [
-        ("iss", json!("other")),
-        ("sub", json!("not-a-playfab-id")),
-        ("exp", json!(now)),
-    ] {
-        let mut bad = claims(now);
-        bad[field] = value;
-        assert_eq!(
-            verifier.validate_at(&token(&bad), now, false),
-            Err(AdmissionError::Rejected)
-        );
-    }
     let ticket = token(&claims(now));
     assert!(verifier.validate_at(&ticket, now, false).is_ok());
     verifier.replace_keys(JwksResponse::new(vec![])).unwrap();
@@ -220,11 +192,13 @@ fn rejects_invalid_claims_without_consuming_valid_token() {
         let verifier = verifier();
         let mut bad = claims(now);
         bad[field] = value;
-        assert_eq!(
-            verifier.consume_at(&token(&bad), now),
-            Err(AdmissionError::Rejected),
-            "{field}"
-        );
+        for consume in [false, true] {
+            assert_eq!(
+                verifier.validate_at(&token(&bad), now, consume),
+                Err(AdmissionError::Rejected),
+                "{field}"
+            );
+        }
         assert!(verifier.consume_at(&token(&claims(now)), now).is_ok());
     }
 }
