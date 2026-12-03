@@ -1,9 +1,9 @@
 """Route metadata is independent of response bodies and enum ordering."""
+from server_browser_client.runtime import decode_response
 import shutil
 import subprocess
 import sys
 from dataclasses import FrozenInstanceError
-from enum import Enum
 from pathlib import Path
 from types import ModuleType
 from typing import get_args, get_type_hints
@@ -13,13 +13,8 @@ import pytest
 
 from server_browser_client import AsyncClient, Client
 from server_browser_codegen.headers import metadata, python_source, rust_source
-from server_browser_models import models
+from server_browser_models.models import PlayFabValidation
 from server_browser_models.response_headers import GetServersHeaders, JwksHeaders
-
-
-class PlayFabValidation(str, Enum):
-    ENABLED = "enabled"
-    DISABLED = "disabled"
 
 
 def varied_spec():
@@ -62,7 +57,6 @@ def varied_spec():
 def load_headers(monkeypatch):
     def load(spec):
         module = ModuleType("server_browser_models.test_headers")
-        monkeypatch.setattr(models, "PlayFabValidation", PlayFabValidation, raising=False)
         monkeypatch.setitem(sys.modules, module.__name__, module)
         exec(python_source(metadata(spec)), module.__dict__)
         return module
@@ -351,3 +345,47 @@ def test_duplicate_case_variant_in_same_status_is_rejected():
     headers["x-count"] = headers["X-Count"]
     with pytest.raises(ValueError, match="Duplicate response header field"):
         metadata(spec)
+
+
+def test_admission_routes_share_no_store_enum():
+    from server_browser_models.models import NoStore
+    from server_browser_models.response_headers import (
+        BeginGameJoinChallengeHeaders, IssueGameAdmissionHeaders, JwksHeaders, decode, encode,
+    )
+    for cls in (BeginGameJoinChallengeHeaders, IssueGameAdmissionHeaders, JwksHeaders):
+        headers = cls(cache_control=NoStore.NO_MINUS_STORE)
+        assert encode(headers, 200)["cache-control"] == "no-store"
+        decoded = decode(cls.operation_id, 200, httpx.Headers({"Cache-Control": "no-store"}).get_list)
+        assert decoded.cache_control is NoStore.NO_MINUS_STORE
+        assert decode(cls.operation_id, 503, lambda _: ["no-store"]).cache_control is None
+        for raw in (["no-store", "no-store"], ["no-store, no-store"]):
+            assert decode(cls.operation_id, 200, lambda _: raw).cache_control is None
+
+
+@pytest.mark.parametrize("raw", [
+    [], [("X-PlayFab-Validation", "enabled")],
+    [("X-PlayFab-Validation", "unknown")],
+    [("X-PlayFab-Validation", "Disabled")],
+    [("X-PlayFab-Validation", "disabled ")],
+    [("X-PlayFab-Validation", "disabled,enabled")],
+    [("X-PlayFab-Validation", "disabled"), ("X-PlayFab-Validation", "disabled")],
+    [("X-PlayFab-Validation", "disabled"), ("X-PlayFab-Validation", "enabled")],
+])
+def test_client_policy_is_fail_closed_and_raw_headers_preserved(raw):
+    response = httpx.Response(200, headers=raw, json={"servers": []})
+    result = decode_response("get_servers", response)
+    assert result.body.servers == []
+    assert result.typed_headers.play_fab_validation == PlayFabValidation.ENABLED
+    assert result.headers is response.headers and result.response is response
+    assert result.status == 200
+
+
+def test_error_and_success_header_structures_are_not_json_fields():
+    for status in (200, 503):
+        result = decode_response("jwks", httpx.Response(
+            status, headers={"X-PlayFab-Validation": "disabled", "Cache-Control": "no-store"},
+            json={"keys": []} if status == 200 else {"status": "error", "message": "failure"},
+        ))
+        assert result.typed_headers.play_fab_validation == PlayFabValidation.DISABLED
+        assert result.typed_headers.cache_control == ("no-store" if status == 200 else None)
+        assert "headers" not in result.body.model_dump()

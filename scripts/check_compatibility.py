@@ -29,17 +29,19 @@ import sys
 from unittest.mock import patch
 from cryptography.hazmat.primitives import serialization
 
-from server_browser_backend.main import app
 from server_browser_backend.routes import api_v1, chiv2_compat
 import server_browser_backend.server_list as registry
 
 if sys.argv[1] == "flask":
+    from server_browser_backend.main import app
     from server_browser_backend.routes import shared
     server_list = shared.server_list
     token_reissuer = shared.token_reissuer
     ban_list = shared.ban_list
     key_header, admin_header, admin_key = shared.KEY_HEADER, shared.ADMIN_KEY_HEADER, shared.ADMIN_KEY
 else:
+    from server_browser_backend.main import create_unvalidated_app
+    app = create_unvalidated_app()
     from server_browser_backend.routes.shared import KEY_HEADER, ADMIN_KEY_HEADER
     server_list = app.browser_api.server_list
     ban_list = app.browser_api.ban_list
@@ -134,11 +136,6 @@ for field, value in (("name", 3), ("mods", [1]), ("local_ip_address", None), ("p
     record("invalid:" + field, "POST", "/api/v1/servers", json={**registration, field: value})
 record("missing-field", "POST", "/api/v1/servers", json={key: value for key, value in registration.items() if key != "current_map"})
 record("jwks", "GET", "/api/v1/auth/jwks.json")
-if sys.argv[1] == "flask":
-    with patch.object(token_reissuer, "validate_and_reissue", return_value="fixed-token"):
-        record("login", "POST", "/api/v1/auth/login", json={"token": "eos-token"})
-else:
-    record("login", "POST", "/api/v1/auth/login", json={"token": "eos-token"})
 record("motd", "POST", "/api/tbio/GetMotd", json={})
 record("missing-lobby", "POST", "/api/playfab/Client/Matchmake", json={"LobbyId": "missing"})
 for list_name, field in (("ban-list", "banned_ips"), ("verified-list", "verified_ips")):
@@ -184,7 +181,6 @@ def main() -> None:
             for name in ("ban_list", "verified_list"):
                 (config / f"{name}.txt").write_text("")
             environment = {**os.environ, "CONFIG_DIR": str(config), "ADMIN_KEY": "fixed-admin", "DEBUG_MODE": "false", "PROBE_KEY": str(key), "PYTHONPATH": str(checkout / "src")}
-            environment.pop("DISCORD_SIGNING_KEYRING", None)
             process = subprocess.run([str(interpreter), "-c", PROBE, mode], cwd=checkout, env=environment, capture_output=True, text=True)
             if process.returncode:
                 raise SystemExit(process.stderr)
@@ -198,10 +194,6 @@ def main() -> None:
             if not strict and name == "jwks":
                 assert expected["status"] == 200 and len(expected["body"]["keys"]) == 1
                 expected["body"] = {"keys": []}
-            if not strict and name == "login":
-                assert expected["status"] == 200 and expected["body"] == {"token": "fixed-token"}
-                expected["status"] = 410
-                expected["body"] = {"status": "auth_retired", "message": "EOS authentication has been retired", "context": None}
             if not strict and name in {"ban-list:unauthorized", "verified-list:unauthorized"}:
                 assert expected["status"] == 500
                 assert expected["body"] == {"status": "error", "message": "An unexpected error occurred.", "context": None}

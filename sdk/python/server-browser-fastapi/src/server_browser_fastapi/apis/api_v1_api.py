@@ -7,9 +7,12 @@ from pydantic import Field, StrictStr
 from typing_extensions import Annotated
 from server_browser_models.models.ban_list_response import BanListResponse
 from server_browser_models.models.ban_status_response import BanStatusResponse
+from server_browser_models.models.game_admission_request import GameAdmissionRequest
+from server_browser_models.models.game_admission_response import GameAdmissionResponse
+from server_browser_models.models.game_join_challenge_request import GameJoinChallengeRequest
+from server_browser_models.models.game_join_challenge_response import GameJoinChallengeResponse
 from server_browser_models.models.ip_list_request import IpListRequest
 from server_browser_models.models.jwks_response import JwksResponse
-from server_browser_models.models.login_request import LoginRequest
 from server_browser_models.models.registration_response import RegistrationResponse
 from server_browser_models.models.server_list_response import ServerListResponse
 from server_browser_models.models.server_registration_request import ServerRegistrationRequest
@@ -31,13 +34,21 @@ def create_router(implementation: BaseApiV1Api) -> APIRouter:
         result = await run_in_threadpool(implementation.jwks, context)
         return render_response(result, "jwks")
 
-    @router.api_route("/api/v1/auth/login", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="login", response_model=None)
-    async def login(request: Request) -> Response:
+    @router.api_route("/api/v1/auth/token", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="issue_game_admission", response_model=None)
+    async def issue_game_admission(request: Request) -> Response:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
-        await run_in_threadpool(implementation.before_operation, context, "login")
-        login_request = LoginRequest.from_json(await read_body(request))
-        result = await run_in_threadpool(implementation.login, context, login_request=login_request)
-        return render_response(result, "login")
+        await run_in_threadpool(implementation.before_operation, context, "issue_game_admission")
+        game_admission_request = GameAdmissionRequest.from_json(await read_body(request))
+        result = await run_in_threadpool(implementation.issue_game_admission, context, game_admission_request=game_admission_request)
+        return render_response(result, "issue_game_admission")
+
+    @router.api_route("/api/v1/auth/challenge", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="begin_game_join_challenge", response_model=None)
+    async def begin_game_join_challenge(request: Request) -> Response:
+        context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
+        await run_in_threadpool(implementation.before_operation, context, "begin_game_join_challenge")
+        game_join_challenge_request = GameJoinChallengeRequest.from_json(await read_body(request))
+        result = await run_in_threadpool(implementation.begin_game_join_challenge, context, game_join_challenge_request=game_join_challenge_request)
+        return render_response(result, "begin_game_join_challenge")
 
     @router.api_route("/api/v1/swagger.yaml", methods=["GET"] + (["HEAD"] if "GET" == "GET" else []), operation_id="send_swagger", response_model=None)
     async def send_swagger(request: Request) -> Response:

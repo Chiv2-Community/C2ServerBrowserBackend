@@ -43,13 +43,14 @@ def test_app_import_preserves_uvicorn_and_preexisting_loggers(
 import logging
 import os
 import uvicorn
-uvicorn.Config("server_browser_backend.main:app", log_level=os.environ["TEST_UVICORN_LOG_LEVEL"], access_log=os.environ["TEST_ACCESS_LOG"] == "True").configure_logging()
+uvicorn.Config("server_browser_backend.main:create_unvalidated_app", factory=True, log_level=os.environ["TEST_UVICORN_LOG_LEVEL"], access_log=os.environ["TEST_ACCESS_LOG"] == "True").configure_logging()
 names = ("uvicorn", "uvicorn.error", "uvicorn.access")
 handlers = {name: list(logging.getLogger(name).handlers) for name in names}
 levels = {name: logging.getLogger(name).level for name in names}
 propagation = {name: logging.getLogger(name).propagate for name in names}
 application_logger = logging.getLogger("server_browser_backend.routes.api_v1")
 import server_browser_backend.main
+server_browser_backend.main.create_unvalidated_app()
 for name in names:
     logger = logging.getLogger(name)
     assert not logger.disabled, name
@@ -81,7 +82,10 @@ logging.getLogger("uvicorn.error").info("UVICORN-INFO-PROBE")
         in output
     )
     assert f" | WARNI | {'-':<15} | uvicorn.error - STARTUP-PROBE" in output
-    assert f" | CRITI | {'-':<15} | server_browser_backend.routes.api_v1 - CRITICAL-PROBE" in output
+    assert (
+        f" | CRITI | {'-':<15} | server_browser_backend.routes.api_v1 - CRITICAL-PROBE"
+        in output
+    )
     for line in output.splitlines():
         ip = "127.0.0.1" if " | uvicorn.access - " in line else "-"
         assert re.fullmatch(
@@ -155,9 +159,9 @@ import uvicorn
 
 async def main():
     cancel = os.environ["CANCEL_ON_SHUTDOWN"] == "True"
-    config = uvicorn.Config("server_browser_backend.main:app", proxy_headers=False, lifespan="off", timeout_graceful_shutdown=0.01)
+    config = uvicorn.Config("server_browser_backend.main:create_unvalidated_app", factory=True, proxy_headers=False, lifespan="off", timeout_graceful_shutdown=0.01)
     config.load()
-    from server_browser_backend.main import app
+    app = config.loaded_app
     from server_browser_backend.request_logging import request_scope
 
     started = queue.Queue()

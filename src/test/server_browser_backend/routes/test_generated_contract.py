@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import inspect
 import json
+from enum import Enum
 from importlib.resources import files
 from pathlib import Path
 from typing import get_args
@@ -93,6 +94,12 @@ def test_application_has_no_handwritten_route_declarations():
 def test_generated_models_cover_every_schema():
     for name, schema in contract()["components"]["schemas"].items():
         model = getattr(models, name)
+        if "enum" in schema:
+            assert issubclass(model, Enum)
+            assert issubclass(model, str)
+            assert {member.value for member in model} == set(schema["enum"])
+            assert model.__module__.startswith("server_browser_models.models.")
+            continue
         if "anyOf" in schema:
             assert {candidate.__name__ for candidate in get_args(model)} == {
                 alternative["$ref"].rsplit("/", 1)[1] for alternative in schema["anyOf"]

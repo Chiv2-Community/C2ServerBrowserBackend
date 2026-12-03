@@ -6,5 +6,6 @@ from typing import Any, Dict, List, Optional, Union
 
 from server_browser_models.runtime import WireModel
 
-class LoginRequest(WireModel):
-    token: str = Field(alias="token", json_schema_extra={"format": "", "nullable": False})
+class GameAdmissionRequest(WireModel):
+    challenge_id: str = Field(alias="challenge_id", json_schema_extra={"format": "", "nullable": False})
+    secret: str = Field(alias="secret", json_schema_extra={"format": "", "nullable": False})

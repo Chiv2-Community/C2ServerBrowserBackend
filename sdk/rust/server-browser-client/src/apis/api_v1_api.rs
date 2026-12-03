@@ -194,6 +194,97 @@ pub async fn add_to_verified_list(
     }
 }
 
+pub type BeginGameJoinChallengeResponse =
+    super::ApiResponse<models::GameJoinChallengeResponse, models::BeginGameJoinChallengeHeaders>;
+/// Typed HTTP errors from [`begin_game_join_challenge`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BeginGameJoinChallengeError {
+    DefaultResponse(models::StatusResponse),
+    UnknownValue(serde_json::Value),
+}
+
+/// Begin a `PlayFab` public-data account-control challenge
+///
+/// No player session credential is accepted.  Binds a private-secret commitment to one account, backend audience and live server generation for 60 seconds. Publish the specified protocol commitment only to the reserved `UnchainedJoin_v1` `PlayFab` user-data key. Responses must not be cached.
+///
+/// # Errors
+/// Returns a transport, decoding, or declared HTTP error.
+pub async fn begin_game_join_challenge(
+    configuration: &configuration::Configuration,
+    game_join_challenge_request: models::GameJoinChallengeRequest,
+) -> Result<
+    BeginGameJoinChallengeResponse,
+    Error<BeginGameJoinChallengeError, models::BeginGameJoinChallengeHeaders>,
+> {
+    let p_body_game_join_challenge_request = game_join_challenge_request;
+    let uri_str = format!("{}/api/v1/auth/challenge", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.json(&p_body_game_join_challenge_request);
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+    let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::BeginGameJoinChallengeHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
+    });
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = ContentType::from(content_type);
+    let mut resp = resp;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if chunk.len() > 65536 - bytes.len() {
+            return Err(Error::Serde(serde_json::Error::custom(
+                "Response too large",
+            )));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let content = String::from_utf8(bytes)
+        .map_err(|_| Error::Serde(serde_json::Error::custom("Invalid UTF-8 response")))?;
+
+    if status.is_success() {
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map(|body| BeginGameJoinChallengeResponse { body, headers, raw_headers, status }).map_err(Error::from),
+            ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::GameJoinChallengeResponse`"))),
+            ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::GameJoinChallengeResponse`")))),
+        }
+    } else {
+        let entity = {
+            {
+                serde_json::from_str(&content)
+                    .map(BeginGameJoinChallengeError::DefaultResponse)
+                    .or_else(|_| {
+                        serde_json::from_str(&content)
+                            .map(BeginGameJoinChallengeError::UnknownValue)
+                    })
+                    .ok()
+            }
+        };
+        Err(Error::ResponseError(Box::new(ResponseContent {
+            status,
+            content,
+            entity,
+            headers,
+            raw_headers,
+        })))
+    }
+}
+
 pub type CheckBannedResponse =
     super::ApiResponse<models::BanStatusResponse, models::CheckBannedHeaders>;
 /// Typed HTTP errors from [`check_banned`].
@@ -696,6 +787,85 @@ pub async fn heartbeat(
     }
 }
 
+pub type IssueGameAdmissionResponse =
+    super::ApiResponse<models::GameAdmissionResponse, models::IssueGameAdmissionHeaders>;
+/// Typed HTTP errors from [`issue_game_admission`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum IssueGameAdmissionError {
+    DefaultResponse(models::StatusResponse),
+    UnknownValue(serde_json::Value),
+}
+
+/// Issue a signed game admission with `PlayFab` account-control verification by default
+///
+/// Consumes the account-control challenge and, by default, independently reads the claimant's public `PlayFab` commitment.  By default, only `PlayFab` account control is attested. Explicit isolated `--admission-mode self-signed` requires `--game-join-audience URL` and signs self-claimed identities without account-control verification. `--admission-mode disabled` disables issuance. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.  Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub (self-claimed in isolated offline mode), are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
+///
+/// # Errors
+/// Returns a transport, decoding, or declared HTTP error.
+pub async fn issue_game_admission(
+    configuration: &configuration::Configuration,
+    game_admission_request: models::GameAdmissionRequest,
+) -> Result<
+    IssueGameAdmissionResponse,
+    Error<IssueGameAdmissionError, models::IssueGameAdmissionHeaders>,
+> {
+    let p_body_game_admission_request = game_admission_request;
+    let uri_str = format!("{}/api/v1/auth/token", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.json(&p_body_game_admission_request);
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+    let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::IssueGameAdmissionHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
+    });
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = ContentType::from(content_type);
+    let content = resp.text().await?;
+
+    if status.is_success() {
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map(|body| IssueGameAdmissionResponse { body, headers, raw_headers, status }).map_err(Error::from),
+            ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::GameAdmissionResponse`"))),
+            ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::GameAdmissionResponse`")))),
+        }
+    } else {
+        let entity = {
+            {
+                serde_json::from_str(&content)
+                    .map(IssueGameAdmissionError::DefaultResponse)
+                    .or_else(|_| {
+                        serde_json::from_str(&content).map(IssueGameAdmissionError::UnknownValue)
+                    })
+                    .ok()
+            }
+        };
+        Err(Error::ResponseError(Box::new(ResponseContent {
+            status,
+            content,
+            entity,
+            headers,
+            raw_headers,
+        })))
+    }
+}
+
 pub type JwksResponse = super::ApiResponse<models::JwksResponse, models::JwksHeaders>;
 /// Typed HTTP errors from [`jwks`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -705,9 +875,9 @@ pub enum JwksError {
     UnknownValue(serde_json::Value),
 }
 
-/// Get public verification keys for Discord join tickets
+/// Get public keys for offline game admission verification
 ///
-/// Empty while Discord signing is unconfigured. Never contains private key material.
+/// Hosts preload and refresh these process-local keys outside login. Unknown keys fail closed without an inline fetch. Empty while game admission signing is unconfigured. Never contains private keys.
 ///
 /// # Errors
 /// Returns a transport, decoding, or declared HTTP error.
@@ -751,85 +921,6 @@ pub async fn jwks(
                 serde_json::from_str(&content)
                     .map(JwksError::DefaultResponse)
                     .or_else(|_| serde_json::from_str(&content).map(JwksError::UnknownValue))
-                    .ok()
-            }
-        };
-        Err(Error::ResponseError(Box::new(ResponseContent {
-            status,
-            content,
-            entity,
-            headers,
-            raw_headers,
-        })))
-    }
-}
-
-pub type LoginResponse = super::ApiResponse<models::StatusResponse, models::LoginHeaders>;
-/// Typed HTTP errors from [`login`].
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum LoginError {
-    Status410(models::StatusResponse),
-    DefaultResponse(models::StatusResponse),
-    UnknownValue(serde_json::Value),
-}
-
-/// Retired EOS token exchange
-///
-/// EOS authentication has been removed. This endpoint returns 410 and never validates or exchanges credentials.
-///
-/// # Errors
-/// Returns a transport, decoding, or declared HTTP error.
-#[deprecated]
-pub async fn login(
-    configuration: &configuration::Configuration,
-    login_request: models::LoginRequest,
-) -> Result<LoginResponse, Error<LoginError, models::LoginHeaders>> {
-    let p_body_login_request = login_request;
-    let uri_str = format!("{}/api/v1/auth/login", configuration.base_path);
-    let mut req_builder = configuration
-        .client
-        .request(reqwest::Method::POST, &uri_str);
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_login_request);
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-    let status = resp.status();
-    let raw_headers = resp.headers().clone();
-    let headers = models::LoginHeaders::from_headers(status.as_u16(), |wire| {
-        raw_headers
-            .get_all(wire)
-            .iter()
-            .map(|value| value.to_str())
-            .collect::<Result<Vec<_>, _>>()
-            .unwrap_or_default()
-    });
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = ContentType::from(content_type);
-    let content = resp.text().await?;
-
-    if status.is_success() {
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map(|body| LoginResponse { body, headers, raw_headers, status }).map_err(Error::from),
-            ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::StatusResponse`"))),
-            ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::StatusResponse`")))),
-        }
-    } else {
-        let entity = {
-            if status.as_u16() == 410 {
-                serde_json::from_str(&content)
-                    .ok()
-                    .map(LoginError::Status410)
-            } else {
-                serde_json::from_str(&content)
-                    .map(LoginError::DefaultResponse)
-                    .or_else(|_| serde_json::from_str(&content).map(LoginError::UnknownValue))
                     .ok()
             }
         };

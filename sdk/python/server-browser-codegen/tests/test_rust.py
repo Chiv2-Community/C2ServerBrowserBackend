@@ -1,4 +1,5 @@
 """Rust output boundaries and nonmutating generation drift checks."""
+import yaml
 
 from importlib.resources import files
 from pathlib import Path
@@ -245,3 +246,20 @@ def test_rust_resolves_declared_text_components_and_rejects_mixed_success_schema
     }}
     with pytest.raises(ValueError, match="one successful response schema"):
         rust.validate_capabilities(spec)
+
+
+def test_generated_header_fallback_uses_nonfirst_schema_default(tmp_path):
+    _, spec = generation.load_contract(Path(__file__).resolve().parents[4])
+    policy = spec["components"]["schemas"]["PlayFabValidation"]
+    policy["enum"] = ["disabled", "enabled"]
+    assert policy["default"] == "enabled"
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets/chiv2-server-browser-api.yaml").write_text(
+        yaml.safe_dump(spec, sort_keys=False)
+    )
+    rust.generate(tmp_path)
+    api = (tmp_path / "sdk/rust/server-browser-client/src/apis/api_v1_api.rs").read_text()
+    headers = (tmp_path / "sdk/rust/server-browser-models/src/response_headers.rs").read_text()
+    assert 'Some("\\"enabled\\"")' in headers
+    assert "models::PlayFabValidation::default()" not in api
+    assert "pub enum PlayFabValidation" not in api

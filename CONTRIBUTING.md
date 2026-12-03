@@ -28,7 +28,7 @@ hand. Application handlers implement the generated interfaces and return typed
 `ApiResponse` values. Domain conversion functions belong in the application,
 not in generated models. Do not declare routes in the application.
 
-Install uv, Python 3.10+, Java 11+ (CI uses Java 21), and Rust via rustup
+Install uv, Python 3.11+, Java 11+ (CI uses Java 21), and Rust via rustup
 (the repository pins 1.93.0), then:
 
 ```bash
@@ -84,7 +84,7 @@ The diagnostic-IP setting is an injected callable so its existing environment
 lookup behavior is preserved. MOTD storage is an injected directory.
 
 Library and route imports do not construct the production application. Uvicorn
-still loads `server_browser_backend.main:app`; importing that entry point creates
+loads `server_browser_backend.main:create_default_app` as an ASGI factory; it creates
 the production graph. Tests construct isolated graphs with their own IP-list
 files and can inject alternate token services, registries, configuration, and
 MOTD directories. Registry state and signing keys remain process-local.

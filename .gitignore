@@ -1,6 +1,8 @@
 .vscode
 .idea
-# Local-only annals; never commit or force-add these records.
+/config/verifier-session.json
+**/.verifier-session-*
+# Local decision records; do not force-add these files.
 annals/
 /sdk/python/server-browser-models/src/server_browser_models/contract.json
 /sdk/python/server-browser-models/src/server_browser_models/openapi.yaml

@@ -3,7 +3,12 @@
     [string]$Version = "latest",
 
     [Parameter(Mandatory=$false)]
-    [string]$AdminKey = $env:ADMIN_KEY
+    [string]$AdminKey = $env:ADMIN_KEY,
+
+    [ValidateSet("verified", "self-signed", "disabled")]
+    [string]$AdmissionMode = "verified",
+
+    [string]$GameJoinAudience
 )
 
 # Fail if AdminKey is not provided
@@ -28,10 +33,15 @@ if (-not (Test-Path $HOST_CONFIG_DIR)) {
     New-Item -ItemType Directory -Force -Path $HOST_CONFIG_DIR | Out-Null
 }
 
+$ServerArguments = @("--admission-mode", $AdmissionMode.ToLowerInvariant())
+if ($GameJoinAudience) {
+    $ServerArguments += @("--game-join-audience", $GameJoinAudience)
+}
+
 docker run `
   -p 8080:8080 `
   -e ADMIN_KEY="$AdminKey" `
   -e CONFIG_DIR='/config' `
   -v "${HOST_CONFIG_DIR}:/config" `
   -it `
-  "ghcr.io/chiv2-community/c2serverbrowserbackend:$Version"
+  "ghcr.io/chiv2-community/c2serverbrowserbackend:$Version" @ServerArguments

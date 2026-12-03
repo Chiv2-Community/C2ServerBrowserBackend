@@ -30,15 +30,11 @@ fn decode<T: serde::de::DeserializeOwned>(
     parsed.or_else(|| default.and_then(|value| serde_json::from_str(value).ok()))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-pub enum JwksHeadersCacheControl {
-    #[serde(rename = "no-store")]
-    Value0,
-}
-
 #[derive(Debug, Clone)]
 pub struct JwksHeaders {
-    pub cache_control: Option<JwksHeadersCacheControl>,
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+    pub cache_control: Option<crate::NoStore>,
 }
 impl JwksHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
@@ -47,6 +43,16 @@ impl JwksHeaders {
     {
         let _ = (&status, &mut values);
         Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
             cache_control: if status == 200 {
                 decode(&values("cache-control"), "string", None)
             } else {
@@ -57,217 +63,507 @@ impl JwksHeaders {
 }
 
 #[derive(Debug, Clone)]
-pub struct LoginHeaders {}
-impl LoginHeaders {
+pub struct IssueGameAdmissionHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+    pub cache_control: Option<crate::NoStore>,
+}
+impl IssueGameAdmissionHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+            cache_control: if status == 200 {
+                decode(&values("cache-control"), "string", None)
+            } else {
+                None
+            },
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct SendSwaggerHeaders {}
+pub struct BeginGameJoinChallengeHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+    pub cache_control: Option<crate::NoStore>,
+}
+impl BeginGameJoinChallengeHeaders {
+    pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
+    where
+        F: FnMut(&str) -> Vec<&'a str>,
+    {
+        let _ = (&status, &mut values);
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+            cache_control: if status == 200 {
+                decode(&values("cache-control"), "string", None)
+            } else {
+                None
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SendSwaggerHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl SendSwaggerHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct GetServersHeaders {}
+pub struct GetServersHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl GetServersHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct RegisterHeaders {}
+pub struct RegisterHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl RegisterHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct UpdateHeaders {}
+pub struct UpdateHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl UpdateHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct DeleteServerHeaders {}
+pub struct DeleteServerHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl DeleteServerHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct HeartbeatHeaders {}
+pub struct HeartbeatHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl HeartbeatHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct CheckBannedHeaders {}
+pub struct CheckBannedHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl CheckBannedHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct GetBanListHeaders {}
+pub struct GetBanListHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl GetBanListHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct AddToBanListHeaders {}
+pub struct AddToBanListHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl AddToBanListHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct RemoveFromBanListHeaders {}
+pub struct RemoveFromBanListHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl RemoveFromBanListHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct GetVerifiedListHeaders {}
+pub struct GetVerifiedListHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl GetVerifiedListHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct AddToVerifiedListHeaders {}
+pub struct AddToVerifiedListHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl AddToVerifiedListHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct RemoveFromVerifiedListHeaders {}
+pub struct RemoveFromVerifiedListHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl RemoveFromVerifiedListHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct TbioGetServersHeaders {}
+pub struct TbioGetServersHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl TbioGetServersHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct GetMotdHeaders {}
+pub struct GetMotdHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl GetMotdHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct PlayfabClientMatchmakeHeaders {}
+pub struct PlayfabClientMatchmakeHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl PlayfabClientMatchmakeHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct FrameworkResponseHeaders {}
+pub struct FrameworkResponseHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+}
 impl FrameworkResponseHeaders {
     pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
     where
         F: FnMut(&str) -> Vec<&'a str>,
     {
         let _ = (&status, &mut values);
-        Self {}
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+        }
     }
 }
