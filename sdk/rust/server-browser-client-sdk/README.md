@@ -49,8 +49,9 @@ are `Send`. Synchronous control methods only hold brief metadata mutexes.
   updates succeed before the deadline. Each poll makes at most one request.
 - Retry known-registration failures with bounded exponential backoff. Metadata
   changes do not bypass backoff. Defaults: 10–300 seconds, stop on the eighth
-  consecutive failure; success resets the count. No jitter or Retry-After support
-  is implemented yet.
+  consecutive failure; success resets the count. For registration and heartbeat
+  `429` responses with a valid `Retry-After` delay in seconds, wait that long plus
+  1–1000 ms of random jitter instead. Without a valid delay, use normal backoff.
 - A 404 discards the old identity and permits re-registration. Other 4xx responses
   halt, except 429, which retries. In particular, 403 does not silently re-register.
 - Keep the known identity after an ambiguous heartbeat/update, even beyond its

@@ -10,6 +10,7 @@ pub use server_browser_models as models;
 pub use transport::{HttpTransport, RegistrationTransport, RequestFailure};
 
 use models::{ServerRegistrationRequest, UpdateRegisteredServer};
+use rand::Rng;
 use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -283,7 +284,7 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
         Ok(())
     }
 
-    fn retry(&mut self) -> Result<Event, SdkError> {
+    fn retry(&mut self, retry_after: Option<Duration>) -> Result<Event, SdkError> {
         self.failures += 1;
         if self.failures >= self.policy.maximum_failures {
             return Err(self.halt(SdkError::RetriesExhausted));
@@ -291,15 +292,23 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
         let factor = 1_u32
             .checked_shl((self.failures - 1).min(31))
             .unwrap_or(u32::MAX);
-        let delay = self
+        let backoff = self
             .policy
             .initial_backoff
             .checked_mul(factor)
             .unwrap_or(self.policy.maximum_backoff)
             .min(self.policy.maximum_backoff);
-        self.next_attempt = self
-            .clock
-            .now()
+        let now = self.clock.now();
+        // Add jitter after the server's minimum, never before it.
+        let delay = retry_after
+            .and_then(|minimum| {
+                minimum.checked_add(Duration::from_millis(
+                    rand::thread_rng().gen_range(1..=1000),
+                ))
+            })
+            .filter(|delay| now.checked_add(*delay).is_some())
+            .unwrap_or(backoff);
+        self.next_attempt = now
             .checked_add(delay)
             .ok_or_else(|| self.halt(SdkError::InvalidPolicy))?;
         Ok(Event::RetryScheduled(delay))
@@ -358,7 +367,8 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
                         server_id: response.server.unique_id,
                     })
                 }
-                Err(RequestFailure::Http(429)) => self.retry(),
+                Err(RequestFailure::RateLimited { retry_after }) => self.retry(Some(retry_after)),
+                Err(RequestFailure::Http(429)) => self.retry(None),
                 Err(RequestFailure::Http(status)) if (400..500).contains(&status) => {
                     Err(self.halt(SdkError::Rejected(status)))
                 }
@@ -404,7 +414,8 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
             }
             // Keep the known ID after a timeout, even beyond the last known
             // lease: the server may have renewed it before the response was lost.
-            Err(_) => self.retry(),
+            Err(RequestFailure::RateLimited { retry_after }) => self.retry(Some(retry_after)),
+            Err(_) => self.retry(None),
         }
     }
 
