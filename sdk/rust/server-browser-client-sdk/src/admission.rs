@@ -303,4 +303,5 @@ impl AdmissionVerifier {
 }
 
 #[cfg(test)]
+#[path = "tests/admission.rs"]
 mod tests;
