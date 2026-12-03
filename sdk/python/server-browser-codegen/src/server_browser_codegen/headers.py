@@ -48,8 +48,10 @@ def render(template: str, **context: str) -> str:
     return Template(files("server_browser_codegen").joinpath("templates", template).read_text()).substitute(context)
 
 
-def resolve(spec: dict, value: dict) -> dict:
+def resolve(spec: dict, value: dict) -> tuple[dict, str | None]:
+    """Return the declaration and the final reference, if it had one."""
     seen = set()
+    ref = None
     while "$ref" in value:
         if set(value) != {"$ref"}:
             raise ValueError("Response header reference siblings are unsupported")
@@ -60,7 +62,7 @@ def resolve(spec: dict, value: dict) -> dict:
         value = spec
         for part in ref.removeprefix("#/").split("/"):
             value = value[part.replace("~1", "/").replace("~0", "~")]
-    return value
+    return value, ref
 
 
 def camel(name: str) -> str:
@@ -77,12 +79,12 @@ def field_name(wire: str) -> str:
 
 def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
     """Validate and resolve one declaration without retaining mutable schemas."""
-    header = resolve(spec, header)
+    header, _ = resolve(spec, header)
     if set(header) - {"description", "schema", "required", "deprecated", "style", "explode", "example", "examples"}:
         raise ValueError(f"Unsupported response header declaration: {wire}")
     if header.get("style", "simple") != "simple" or header.get("explode", False):
         raise ValueError("Unsupported response header serialization")
-    schema = resolve(spec, header.get("schema", {}))
+    schema, reference = resolve(spec, header.get("schema", {}))
     if set(schema) - {"type", "enum", "default", "description", "title", "example"}:
         raise ValueError(f"Unsupported response header schema: {wire}")
     if schema.get("type") not in {"string", "integer", "number", "boolean"}:
@@ -104,14 +106,6 @@ def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
             raise ValueError("Response header default has the wrong type")
         if schema.get("enum") and default not in schema["enum"]:
             raise ValueError("Response header default must be an enum member")
-    reference = header["schema"].get("$ref")
-    while reference:
-        target = spec
-        for part in reference.removeprefix("#/").split("/"):
-            target = target[part.replace("~1", "/").replace("~0", "~")]
-        if "$ref" not in target:
-            break
-        reference = target["$ref"]
     enum_type = reference.rsplit("/", 1)[1] if reference and "enum" in schema else None
     return HeaderField(
         field_name(wire), wire.lower(), typ,
@@ -135,7 +129,8 @@ def metadata(spec: dict) -> tuple[RouteHeaders, ...]:
             if status != "default" and not re.fullmatch(r"[1-5][0-9]{2}", status):
                 raise ValueError("Unsupported response header status selector")
             members = []
-            for wire, header in resolve(spec, response).get("headers", {}).items():
+            response, _ = resolve(spec, response)
+            for wire, header in response.get("headers", {}).items():
                 definition = header_field(spec, wire, header)
                 field = definition.name
                 if field in fields and fields[field] != definition:
