@@ -1,3 +1,43 @@
+def encode(headers: ResponseHeaders, status: int, operation_id: str | None = None) -> dict[str, str]:
+    """Validate typed server metadata and encode only status-declared fields."""
+    if not isinstance(headers, ResponseHeaders):
+        raise ValueError("Response headers require a generated typed structure")
+    cls, fields, responses = _ROUTES[headers.operation_id]
+    if type(headers) is not cls or (operation_id is not None and headers.operation_id != operation_id):
+        raise ValueError("Response headers do not match the operation")
+    applicable = responses.get(str(status), responses.get("default", []))
+    result = {}
+    for field, (wire, schema, enum_type) in fields.items():
+        value = getattr(headers, field)
+        if value is None:
+            continue
+        if field not in applicable:
+            raise ValueError(f"Response header {wire} is not declared for status {status}")
+        if enum_type is not None and not isinstance(value, enum_type):
+            raise ValueError(f"Response header {wire} requires {enum_type.__name__}")
+        if isinstance(value, Enum):
+            value = value.value
+        if schema["type"] == "string":
+            valid = isinstance(value, str)
+        elif schema["type"] == "integer":
+            valid = type(value) is int and -(2**63) <= value < 2**63
+        elif schema["type"] == "boolean":
+            valid = type(value) is bool
+        else:
+            try:
+                valid = type(value) in (int, float) and math.isfinite(value)
+            except OverflowError:
+                valid = False
+        if not valid or ("enum" in schema and value not in schema["enum"]):
+            raise ValueError(f"Invalid response header {wire}")
+        text = value if isinstance(value, str) else json.dumps(value)
+        if any(ord(char) < 32 or ord(char) == 127 for char in text):
+            raise ValueError(f"Invalid response header {wire}")
+        text.encode("latin-1")
+        result[wire] = text
+    return result
+
+
 def decode(operation_id: str, status: int, values: Callable[[str], list[str]]) -> Any:
     cls, fields, responses = _ROUTES[operation_id]
     applicable = responses.get(str(status), responses.get("default", []))

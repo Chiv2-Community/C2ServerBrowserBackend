@@ -20,6 +20,38 @@ fn header_policy_roundtrips_without_client() {
 }
 
 #[test]
+fn exposure_and_framework_metadata_use_shared_typed_headers() {
+    use server_browser_models::{FrameworkResponseHeaders, GetServersHeaders, PolicyExposure};
+    for status in [200, 400, 404, 405, 500] {
+        let values = |name: &str| match name {
+            "x-playfab-validation" => vec!["disabled".into()],
+            "access-control-expose-headers" => vec!["X-PlayFab-Validation".into()],
+            _ => vec![],
+        };
+        let route = GetServersHeaders::from_headers(status, values);
+        let framework = FrameworkResponseHeaders::from_headers(status, values);
+        assert_eq!(route.play_fab_validation, Some(PlayFabValidation::Disabled));
+        assert_eq!(route.play_fab_validation, framework.play_fab_validation);
+        assert_eq!(
+            route.access_control_expose_headers,
+            Some(PolicyExposure::XPlayFabValidation)
+        );
+        assert_eq!(
+            route.access_control_expose_headers,
+            framework.access_control_expose_headers
+        );
+    }
+    let repeated = GetServersHeaders::from_headers(200, |_| {
+        vec!["X-PlayFab-Validation".into(), "X-PlayFab-Validation".into()]
+    });
+    assert_eq!(repeated.access_control_expose_headers, None);
+    assert_eq!(
+        repeated.play_fab_validation,
+        Some(PlayFabValidation::Enabled)
+    );
+}
+
+#[test]
 fn ban_status_decodes_boolean_not_text() {
     let result: BanStatusResponse = serde_json::from_value(json!({"banned": false})).unwrap();
     assert!(!result.banned);

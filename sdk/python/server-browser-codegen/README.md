@@ -55,3 +55,17 @@ live in `sdk/python/`; Rust outputs live in `sdk/rust/` and contain only models
 and clients. Handwritten tests/examples are outside generated `src/` directories.
 The separate Rust `server-browser-client-sdk` crate is handwritten and is never
 an output of generation.
+
+## Response headers
+
+`headers.py` derives shared Python/Rust header structures from each operation's
+status-specific declarations. Python server responses accept these structures,
+not wire-name mappings. The generated renderer validates operation, status,
+scalar types, enums, and header values before encoding.
+
+`x-framework-response-headers` declares process-wide metadata for framework
+responses without inventing business routes. Operation responses explicitly
+merge the same declarations. It generates `FrameworkResponseHeaders` and uses
+the shared encoder; the ASGI helper replaces duplicate values case-insensitively.
+The outer application wrapper applies it to successes, errors, automatic OPTIONS,
+unmatched routes, and unhandled 500s.

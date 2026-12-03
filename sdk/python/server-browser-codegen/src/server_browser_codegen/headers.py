@@ -37,7 +37,12 @@ def field_name(wire: str) -> str:
 
 def metadata(spec: dict) -> list[dict]:
     result = []
-    for path in spec.get("paths", {}).values():
+    paths = list(spec.get("paths", {}).values())
+    if "x-framework-response-headers" in spec:
+        paths.append({"get": {"operationId": "framework_response", "responses": {
+            "default": {"headers": spec["x-framework-response-headers"]},
+        }}})
+    for path in paths:
         for method, operation in path.items():
             if method not in {"get", "post", "put", "delete", "patch", "head", "options"}:
                 continue
@@ -98,9 +103,12 @@ def metadata(spec: dict) -> list[dict]:
 
 def python_source(spec: dict) -> str:
     routes = metadata(spec)
-    lines = ['"""Generated HTTP metadata; not JSON body models."""', "from dataclasses import dataclass", "import json", "import math", "from typing import Any, Callable, Literal", "from . import models", ""]
+    lines = ['"""Generated HTTP metadata; not JSON body models."""', "from dataclasses import dataclass", "from enum import Enum", "import json", "import math", "from typing import Any, Callable, ClassVar, Literal", "from . import models", "",
+             "class ResponseHeaders:", '    """Typed metadata accepted by the generated server encoder."""',
+             "    operation_id: ClassVar[str]", ""]
     for route in routes:
-        lines += ["@dataclass(frozen=True)", f"class {route['name']}:"]
+        lines += ["@dataclass(frozen=True)", f"class {route['name']}(ResponseHeaders):",
+                  f"    operation_id: ClassVar[str] = {route['id']!r}"]
         for field, item in route["fields"].items():
             schema = item["schema"]
             typ = {"string": "str", "integer": "int", "number": "float", "boolean": "bool"}[schema["type"]]

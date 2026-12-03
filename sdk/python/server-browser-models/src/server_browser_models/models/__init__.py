@@ -18,6 +18,7 @@ from server_browser_models.models.play_fab_validation import PlayFabValidation a
 from server_browser_models.models.playfab_error_response import PlayfabErrorResponse as PlayfabErrorResponse
 from server_browser_models.models.playfab_game import PlayfabGame as PlayfabGame
 from server_browser_models.models.playfab_matchmake_response import PlayfabMatchmakeResponse as PlayfabMatchmakeResponse
+from server_browser_models.models.policy_exposure import PolicyExposure as PolicyExposure
 from server_browser_models.models.registration_response import RegistrationResponse as RegistrationResponse
 from server_browser_models.models.server_list_response import ServerListResponse as ServerListResponse
 from server_browser_models.models.server_listing_item import ServerListingItem as ServerListingItem

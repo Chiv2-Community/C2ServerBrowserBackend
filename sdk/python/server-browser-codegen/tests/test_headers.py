@@ -83,6 +83,37 @@ def test_varied_routes_statuses_and_aliases(monkeypatch):
     assert "status != 200 && status != 204 && status != 400" in rust
 
 
+def test_server_encoder_uses_shared_alias_and_status_metadata(monkeypatch):
+    module = ModuleType("server_browser_models.test_server_headers")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    exec(python_source(varied_spec()), module.__dict__)
+    assert module.encode(module.OneHeaders(policy=PlayFabValidation.DISABLED), 200, "one") == {"x-policy": "disabled"}
+    assert module.encode(module.OneHeaders(count=42), 400) == {"x-count": "42"}
+    assert module.encode(module.OneHeaders(retry=False), 503) == {"x-retry": "false"}
+    assert module.encode(module.OneHeaders(), 204) == {}
+    assert module.encode(module.TwoHeaders(ratio=1.5, etag='"abc,def"', cache_control="public, max-age=60"), 201) == {
+        "x-ratio": "1.5", "etag": '"abc,def"', "cache-control": "public, max-age=60",
+    }
+    with pytest.raises(ValueError, match="operation"):
+        module.encode(module.OneHeaders(), 200, "two")
+    with pytest.raises(ValueError, match="status"):
+        module.encode(module.OneHeaders(policy=PlayFabValidation.DISABLED), 204)
+    with pytest.raises(ValueError, match="typed structure"):
+        module.encode({"X-Policy": "disabled"}, 200)
+    for headers, status in [
+        (module.OneHeaders(policy="disabled"), 200),
+        (module.OneHeaders(count=True), 400),
+        (module.OneHeaders(count=2**64), 400),
+        (module.OneHeaders(count="42"), 400),
+        (module.OneHeaders(retry=0), 503),
+        (module.TwoHeaders(ratio=float("nan")), 201),
+        (module.TwoHeaders(ratio=10**400), 201),
+        (module.TwoHeaders(etag="bad\r\nheader"), 201),
+    ]:
+        with pytest.raises(ValueError, match="header"):
+            module.encode(headers, status)
+
+
 def test_rust_varied_headers_compile_and_decode(tmp_path):
     (tmp_path / "Cargo.toml").write_text(
         '[package]\nname = "header-fixture"\nversion = "0.0.0"\nedition = "2021"\n'

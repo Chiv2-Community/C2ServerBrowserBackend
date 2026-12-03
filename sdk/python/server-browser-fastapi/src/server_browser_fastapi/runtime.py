@@ -9,11 +9,13 @@ from anyio import fail_after
 from fastapi import Request, Response
 from starlette.responses import JSONResponse
 from starlette.requests import ClientDisconnect
+from starlette.types import Message
 from openapi_schema_validator import OAS30Validator
 from server_browser_models.runtime import (
     DictKeyError, DictTypeError, SchemaValidationError, contract, operation, parse_ip_address, to_wire,
 )
 from server_browser_server.runtime import ApiResponse
+from server_browser_models.response_headers import FrameworkResponseHeaders, encode
 
 
 class JsonMissing(Exception):
@@ -137,7 +139,17 @@ def read_parameter(operation_id: str, location: str, name: str, value: Any, appl
     return value
 
 
-def render_response(result: ApiResponse[Any]) -> Response:
+def apply_framework_headers(message: Message, headers: FrameworkResponseHeaders) -> None:
+    """Apply declared process-wide metadata, replacing duplicates case-insensitively."""
+    if message["type"] == "http.response.start":
+        encoded = {name.encode("ascii"): value.encode("latin-1")
+                   for name, value in encode(headers, message["status"]).items()}
+        message["headers"] = [(name, value) for name, value in message.get("headers", [])
+                              if name.lower() not in encoded] + list(encoded.items())
+
+
+def render_response(result: ApiResponse[Any], operation_id: str | None = None) -> Response:
+    headers = encode(result.headers, result.status, operation_id) if result.headers is not None else None
     if result.content_type != "application/json":
-        return Response(result.body, status_code=result.status, media_type=result.content_type, headers=result.headers)
-    return JSONResponse(to_wire(result.body), status_code=result.status, headers=result.headers)
+        return Response(result.body, status_code=result.status, media_type=result.content_type, headers=headers)
+    return JSONResponse(to_wire(result.body), status_code=result.status, headers=headers)

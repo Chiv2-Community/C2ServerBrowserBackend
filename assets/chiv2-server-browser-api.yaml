@@ -2,6 +2,12 @@ openapi: 3.0.0
 x-max-json-body-bytes: 1048576
 x-max-json-depth: 64
 x-json-body-timeout-seconds: 10
+x-framework-response-headers: &FrameworkResponseHeaders
+  X-PlayFab-Validation:
+    $ref: '#/components/headers/PlayFabValidation'
+  Access-Control-Expose-Headers:
+    $ref: '#/components/headers/PolicyExposure'
+x-framework-response-headers-description: These process-wide headers replace any existing values on every HTTP response, including unmatched routes, automatic OPTIONS, and unhandled errors. Operation responses declare the same headers explicitly.
 info:
   title: Server Browser API
   version: 1.0.0
@@ -16,8 +22,7 @@ paths:
         default: &ApiError
           description: API error; JSON request bodies exceeding x-max-json-body-bytes return 413. Uploads exceeding x-json-body-timeout-seconds return 408. Nesting beyond x-max-json-depth or invalid Unicode returns 400. Debug deployments may include an additional stack trace.
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -25,8 +30,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
             Cache-Control:
               description: Key publication must not be retained by intermediary caches.
               schema:
@@ -58,8 +62,7 @@ paths:
         '200':
           description: Signed admission containing a verified identity by default, or a self-claimed identity in isolated offline mode
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
             Cache-Control:
               schema:
                 type: string
@@ -89,8 +92,7 @@ paths:
         '200':
           description: Pending challenge; not an authenticated identity or join grant
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
             Cache-Control:
               schema:
                 type: string
@@ -109,8 +111,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             text/yaml:
               schema:
@@ -125,8 +126,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -147,8 +147,7 @@ paths:
         '400':
           description: Invalid registration
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -156,8 +155,7 @@ paths:
         '429':
           description: Global or source-IP registration capacity exhausted. Retry after registrations expire or are deleted.
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -165,8 +163,7 @@ paths:
         '201':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -200,8 +197,7 @@ paths:
         '401':
           description: Registration invalidated after the requester IP changed.
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -210,8 +206,7 @@ paths:
         '400':
           description: Something in your request is malformed
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -219,8 +214,7 @@ paths:
         '403':
           description: You did something you're not allowed to do with the parameters provided.
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -228,8 +222,7 @@ paths:
         '404':
           description: Server not registered
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -237,8 +230,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -265,8 +257,7 @@ paths:
         '400':
           description: Something in your request is malformed
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -274,8 +265,7 @@ paths:
         '404':
           description: Server not registered
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -283,8 +273,7 @@ paths:
         '403':
           description: Invalid key provided
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -292,8 +281,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -320,8 +308,7 @@ paths:
         '401':
           description: Registration invalidated after the requester IP changed.
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -330,8 +317,7 @@ paths:
         '400':
           description: Something in your request is malformed
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -339,8 +325,7 @@ paths:
         '403':
           description: You did something you're not allowed to do with the parameters provided.
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -348,8 +333,7 @@ paths:
         '404':
           description: Server not registered
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -357,8 +341,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -381,8 +364,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -404,8 +386,7 @@ paths:
         '403':
           description: Invalid admin key
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -413,8 +394,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -441,8 +421,7 @@ paths:
         '400':
           description: Invalid IP address
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -450,8 +429,7 @@ paths:
         '403':
           description: Invalid admin key
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -459,8 +437,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -486,8 +463,7 @@ paths:
         '400':
           description: Invalid request
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -496,8 +472,7 @@ paths:
         '403':
           description: Invalid admin key
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -505,8 +480,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -528,8 +502,7 @@ paths:
         '403':
           description: Invalid admin key
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -537,8 +510,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -566,8 +538,7 @@ paths:
         '400':
           description: Invalid IP address
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -575,8 +546,7 @@ paths:
         '403':
           description: Invalid admin key
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -584,8 +554,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -612,8 +581,7 @@ paths:
         '400':
           description: Invalid request
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -622,8 +590,7 @@ paths:
         '403':
           description: Invalid admin key
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -631,8 +598,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -647,8 +613,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -669,8 +634,7 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -691,8 +655,7 @@ paths:
         '400':
           description: Missing or invalid JSON body
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -700,8 +663,7 @@ paths:
         '404':
           description: Lobby does not exist
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -709,19 +671,25 @@ paths:
         '200':
           description: Successful operation
           headers:
-            X-PlayFab-Validation:
-              $ref: '#/components/headers/PlayFabValidation'
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlayfabMatchmakeResponse'
 components:
   headers:
+    PolicyExposure:
+      description: Browser clients may read the account-control policy header.
+      schema:
+        $ref: '#/components/schemas/PolicyExposure'
     PlayFabValidation:
       description: Account-control policy. Missing, unknown, or repeated values require verification.
       schema:
         $ref: '#/components/schemas/PlayFabValidation'
   schemas:
+    PolicyExposure:
+      type: string
+      enum: [X-PlayFab-Validation]
     PlayFabValidation:
       type: string
       enum: [enabled, disabled]

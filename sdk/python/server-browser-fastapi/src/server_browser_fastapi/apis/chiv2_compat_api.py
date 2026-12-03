@@ -22,7 +22,7 @@ def create_router(implementation: BaseChiv2CompatApi) -> APIRouter:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
         await run_in_threadpool(implementation.before_operation, context, "tbio_get_servers")
         result = await run_in_threadpool(implementation.tbio_get_servers, context)
-        return render_response(result)
+        return render_response(result, "tbio_get_servers")
 
     @router.api_route("/api/tbio/GetMotd", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="get_motd", response_model=None)
     async def get_motd(request: Request) -> Response:
@@ -30,7 +30,7 @@ def create_router(implementation: BaseChiv2CompatApi) -> APIRouter:
         await run_in_threadpool(implementation.before_operation, context, "get_motd")
         motd_request = MotdRequest.from_json(await read_body(request))
         result = await run_in_threadpool(implementation.get_motd, context, motd_request=motd_request)
-        return render_response(result)
+        return render_response(result, "get_motd")
 
     @router.api_route("/api/playfab/Client/Matchmake", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="playfab_client_matchmake", response_model=None)
     async def playfab_client_matchmake(request: Request) -> Response:
@@ -38,6 +38,6 @@ def create_router(implementation: BaseChiv2CompatApi) -> APIRouter:
         await run_in_threadpool(implementation.before_operation, context, "playfab_client_matchmake")
         matchmake_request = MatchmakeRequest.from_json(await read_body(request))
         result = await run_in_threadpool(implementation.playfab_client_matchmake, context, matchmake_request=matchmake_request)
-        return render_response(result)
+        return render_response(result, "playfab_client_matchmake")
 
     return router

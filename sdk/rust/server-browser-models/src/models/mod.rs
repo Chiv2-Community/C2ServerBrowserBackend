@@ -36,6 +36,8 @@ pub mod playfab_game;
 pub use self::playfab_game::PlayfabGame;
 pub mod playfab_matchmake_response;
 pub use self::playfab_matchmake_response::PlayfabMatchmakeResponse;
+pub mod policy_exposure;
+pub use self::policy_exposure::PolicyExposure;
 pub mod registration_response;
 pub use self::registration_response::RegistrationResponse;
 pub mod server_list_response;

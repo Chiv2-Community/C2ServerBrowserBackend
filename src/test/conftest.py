@@ -31,6 +31,7 @@ def app_factory(tmp_path, admin_key):
         expose_ips=show_registered_ips,
         motd_directory=None,
         trusted_proxies=("127.0.0.1/32", "::1/128"),
+        playfab_validation=True,
     ):
         nonlocal count
         directory = tmp_path / str(count)
@@ -60,6 +61,7 @@ def app_factory(tmp_path, admin_key):
             ),
             debug_mode=debug_mode,
             trusted_proxies=trusted_proxies,
+            playfab_validation=playfab_validation,
         )
 
     return create
