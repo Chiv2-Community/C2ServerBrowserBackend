@@ -12,37 +12,34 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// `JoinTicketClaims` : Signed Discord identity for one live server registration. Not an OAuth or refresh credential.
+/// `GameAdmissionClaims` : RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical `PlayFab` sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
-pub struct JoinTicketClaims {
-    /// Fixed configured HTTPS issuer, compared exactly by validators.
+pub struct GameAdmissionClaims {
     #[serde(rename = "iss")]
     pub iss: String,
-    /// Verified Discord snowflake as a decimal string, not an engine/platform ID.
+    /// Verified canonical `PlayFab` account ID. No storefront identity or ownership is attested.
     #[serde(rename = "sub")]
     pub sub: String,
-    /// `urn:unchained:server:<registration UUID>`
+    /// Exact `urn:unchained:server:<fresh registration UUID>`; registrations must not be restored across process restarts.
     #[serde(rename = "aud")]
     pub aud: String,
     #[serde(rename = "purpose")]
     pub purpose: Purpose,
-    /// Original Discord authentication time; refresh never advances it.
-    #[serde(rename = "auth_time")]
-    pub auth_time: i64,
+    #[serde(rename = "version")]
+    pub version: i32,
     #[serde(rename = "iat")]
     pub iat: i64,
     #[serde(rename = "nbf")]
     pub nbf: i64,
-    /// At most 60 seconds after issuance.
     #[serde(rename = "exp")]
     pub exp: i64,
-    /// Single-use random UUID, consumed atomically by the game server.
+    /// Random UUID consumed once by the host; replay state lasts until token expiration.
     #[serde(rename = "jti")]
     pub jti: String,
 }
 
-impl JoinTicketClaims {
-    /// Signed Discord identity for one live server registration. Not an OAuth or refresh credential.
+impl GameAdmissionClaims {
+    /// RS256 JWT payload with typ unchained-game-join+jwt. Receivers require exact issuer, registration-instance audience, purpose, version 2 and canonical `PlayFab` sub; validate all times and consume jti locally. Not an OAuth or refresh credential.
     #[must_use]
     #[allow(clippy::too_many_arguments)]
     pub const fn new(
@@ -50,7 +47,7 @@ impl JoinTicketClaims {
         sub: String,
         aud: String,
         purpose: Purpose,
-        auth_time: i64,
+        version: i32,
         iat: i64,
         nbf: i64,
         exp: i64,
@@ -61,7 +58,7 @@ impl JoinTicketClaims {
             sub,
             aud,
             purpose,
-            auth_time,
+            version,
             iat,
             nbf,
             exp,
@@ -71,12 +68,12 @@ impl JoinTicketClaims {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
 pub enum Purpose {
-    #[serde(rename = "unchained.join")]
-    UnchainedJoin,
+    #[serde(rename = "unchained.game-join")]
+    UnchainedGameJoin,
 }
 
 impl Default for Purpose {
     fn default() -> Self {
-        Self::UnchainedJoin
+        Self::UnchainedGameJoin
     }
 }

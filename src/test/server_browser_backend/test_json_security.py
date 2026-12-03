@@ -18,7 +18,7 @@ def test_deep_invalid_body_does_not_log_credentials(app, caplog):
     body = {"token": {"secret": "credential-sentinel", "nested": nested}}
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.post(
-            "/api/v1/auth/login",
+            "/api/v1/servers",
             content=json.dumps(body),
             headers={"Content-Type": "application/json"},
         )
@@ -39,7 +39,7 @@ def test_unpaired_surrogates_do_not_break_error_responses_or_log_credentials(
 ):
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.post(
-            "/api/v1/auth/login",
+            "/api/v1/servers",
             content=json.dumps(body),
             headers={"Content-Type": "application/json"},
         )
@@ -48,15 +48,16 @@ def test_unpaired_surrogates_do_not_break_error_responses_or_log_credentials(
     assert "Unhandled exception" not in caplog.text
 
 
-@pytest.mark.parametrize("depth,expected", [(64, 410), (65, 400)])
+@pytest.mark.parametrize("depth,expected", [(64, 201), (65, 400)])
 def test_json_depth_boundary(app, depth, expected):
     nested: object = "leaf"
     for _ in range(depth - 1):
         nested = [nested]
-    body = {"token": "sentinel", "extra": nested}
-    with TestClient(app) as client:
+    body = {"name": "test", "description": "", "current_map": "map", "player_count": 0, "max_players": 32,
+            "ports": {"game": 7777, "ping": 7778, "a2s": 7779}, "extra": nested}
+    with TestClient(app, client=("127.0.0.1", 1234)) as client:
         response = client.post(
-            "/api/v1/auth/login",
+            "/api/v1/servers",
             content=json.dumps(body),
             headers={"Content-Type": "application/json"},
         )
@@ -110,20 +111,20 @@ def test_slow_json_upload_has_a_total_deadline(
 def test_normal_chunked_json_upload_still_succeeds(app):
     async def exercise():
         async def body():
-            yield b'{"token":'
+            yield b'{"name":"test","description":"","current_map":"map","player_count":0,"max_players":32,'
             await asyncio.sleep(0.001)
-            yield b'"sentinel"}'
+            yield b'"ports":{"game":7777,"ping":7778,"a2s":7779}}'
 
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
             transport=transport, base_url="http://test"
         ) as client:
             response = await client.post(
-                "/api/v1/auth/login",
+                "/api/v1/servers",
                 content=body(),
                 headers={"Content-Type": "application/json"},
             )
-        assert response.status_code == 410
+        assert response.status_code == 201
 
     asyncio.run(exercise())
 

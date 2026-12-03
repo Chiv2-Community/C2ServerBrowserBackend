@@ -78,6 +78,21 @@ def test_response_header_uses_referenced_shared_schema():
     assert metadata(spec)[0].fields[0].enum_type == "SharedPolicy"
 
 
+def test_generated_header_fallback_uses_nonfirst_schema_default(tmp_path):
+    _, spec = generation.load_contract(Path(__file__).resolve().parents[4])
+    policy = spec["components"]["schemas"]["PlayFabValidation"]
+    policy["enum"] = ["disabled", "enabled"]
+    assert policy["default"] == "enabled"
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets/chiv2-server-browser-api.yaml").write_text(
+        yaml.safe_dump(spec, sort_keys=False)
+    )
+    rust.generate(tmp_path)
+    api = (tmp_path / "sdk/rust/server-browser-client/src/apis/api_v1_api.rs").read_text()
+    headers = (tmp_path / "sdk/rust/server-browser-models/src/response_headers.rs").read_text()
+    assert 'Some("\\"enabled\\"")' in headers
+    assert "models::PlayFabValidation::default()" not in api
+    assert "pub enum PlayFabValidation" not in api
 
 
 def test_anyof_orders_by_inherited_required_fields():

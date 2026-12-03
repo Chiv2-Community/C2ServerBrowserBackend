@@ -24,12 +24,14 @@ def app_factory(tmp_path, admin_key):
 
     def create(
         *,
-        signing_keys=None,
+        game_signing_keys=None,
+        game_join=None,
         server_list=None,
         debug_mode=True,
         expose_ips=show_registered_ips,
         motd_directory=None,
         trusted_proxies=("127.0.0.1/32", "::1/128"),
+        playfab_validation=True,
     ):
         nonlocal count
         directory = tmp_path / str(count)
@@ -47,7 +49,8 @@ def app_factory(tmp_path, admin_key):
                 ban_list=ban_list,
                 verified_list=verified_list,
                 policy=policy,
-                signing_keys=signing_keys,
+                game_signing_keys=game_signing_keys,
+                game_join=game_join,
                 show_registered_ips=expose_ips,
             ),
             CompatibilityApi(
@@ -58,6 +61,7 @@ def app_factory(tmp_path, admin_key):
             ),
             debug_mode=debug_mode,
             trusted_proxies=trusted_proxies,
+            playfab_validation=playfab_validation,
         )
 
     return create

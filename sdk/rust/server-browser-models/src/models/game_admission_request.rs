@@ -13,16 +13,20 @@ use crate::models;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
-pub struct LoginRequest {
-    /// The EOS ID token
-    #[serde(rename = "token")]
-    pub token: String,
+pub struct GameAdmissionRequest {
+    #[serde(rename = "challenge_id")]
+    pub challenge_id: String,
+    #[serde(rename = "secret")]
+    pub secret: String,
 }
 
-impl LoginRequest {
+impl GameAdmissionRequest {
     #[must_use]
     #[allow(clippy::too_many_arguments)]
-    pub const fn new(token: String) -> Self {
-        Self { token }
+    pub const fn new(challenge_id: String, secret: String) -> Self {
+        Self {
+            challenge_id,
+            secret,
+        }
     }
 }

@@ -11,16 +11,7 @@ import httpx
 import pytest
 
 from server_browser_codegen.headers import metadata, python_source, rust_source
-from enum import Enum
-from server_browser_models import models
-
-class PlayFabValidation(str, Enum):
-    ENABLED = "enabled"
-    DISABLED = "disabled"
-
-@pytest.fixture(autouse=True)
-def fixture_enum(monkeypatch):
-    monkeypatch.setattr(models, "PlayFabValidation", PlayFabValidation, raising=False)
+from server_browser_models.models import PlayFabValidation
 from server_browser_client.runtime import decode_response
 
 
@@ -159,6 +150,19 @@ def test_generated_string_wire_domain(monkeypatch):
         assert module.decode("two", 201, lambda _: [text]).etag is None
 
 
+def test_admission_routes_share_no_store_enum():
+    from server_browser_models.models import NoStore
+    from server_browser_models.response_headers import (
+        BeginGameJoinChallengeHeaders, IssueGameAdmissionHeaders, JwksHeaders, decode, encode,
+    )
+    for cls in (BeginGameJoinChallengeHeaders, IssueGameAdmissionHeaders, JwksHeaders):
+        headers = cls(cache_control=NoStore.NO_MINUS_STORE)
+        assert encode(headers, 200)["cache-control"] == "no-store"
+        decoded = decode(cls.operation_id, 200, httpx.Headers({"Cache-Control": "no-store"}).get_list)
+        assert decoded.cache_control is NoStore.NO_MINUS_STORE
+        assert decode(cls.operation_id, 503, lambda _: ["no-store"]).cache_control is None
+        for raw in (["no-store", "no-store"], ["no-store, no-store"]):
+            assert decode(cls.operation_id, 200, lambda _: raw).cache_control is None
 
 
 def test_server_encoder_uses_shared_alias_and_status_metadata(monkeypatch):
@@ -269,8 +273,33 @@ fn status_and_types() {
     )
 
 
+@pytest.mark.parametrize("raw", [
+    [], [("X-PlayFab-Validation", "enabled")],
+    [("X-PlayFab-Validation", "unknown")],
+    [("X-PlayFab-Validation", "Disabled")],
+    [("X-PlayFab-Validation", "disabled ")],
+    [("X-PlayFab-Validation", "disabled,enabled")],
+    [("X-PlayFab-Validation", "disabled"), ("X-PlayFab-Validation", "disabled")],
+    [("X-PlayFab-Validation", "disabled"), ("X-PlayFab-Validation", "enabled")],
+])
+def test_client_policy_is_fail_closed_and_raw_headers_preserved(raw):
+    response = httpx.Response(200, headers=raw, json={"servers": []})
+    result = decode_response("get_servers", response)
+    assert result.body.servers == []
+    assert result.typed_headers.play_fab_validation == PlayFabValidation.ENABLED
+    assert result.headers is response.headers and result.response is response
+    assert result.status == 200
 
 
+def test_error_and_success_header_structures_are_not_json_fields():
+    for status in (200, 503):
+        result = decode_response("jwks", httpx.Response(
+            status, headers={"X-PlayFab-Validation": "disabled", "Cache-Control": "no-store"},
+            json={"keys": []} if status == 200 else {"status": "error", "message": "failure"},
+        ))
+        assert result.typed_headers.play_fab_validation == PlayFabValidation.DISABLED
+        assert result.typed_headers.cache_control == ("no-store" if status == 200 else None)
+        assert "headers" not in result.body.model_dump()
 
 
 def test_clients_expose_precise_route_header_types():

@@ -14,8 +14,11 @@ class Client(ClientTransport):
     def jwks(self) -> ClientResponse[JwksResponse | StatusResponse, JwksHeaders]:
         return self._request("jwks", parameters={ })
 
-    def login(self, *, login_request: LoginRequest) -> ClientResponse[StatusResponse | StatusResponse, LoginHeaders]:
-        return self._request("login", parameters={ }, body=login_request)
+    def issue_game_admission(self, *, game_admission_request: GameAdmissionRequest) -> ClientResponse[GameAdmissionResponse | StatusResponse, IssueGameAdmissionHeaders]:
+        return self._request("issue_game_admission", parameters={ }, body=game_admission_request)
+
+    def begin_game_join_challenge(self, *, game_join_challenge_request: GameJoinChallengeRequest) -> ClientResponse[GameJoinChallengeResponse | StatusResponse, BeginGameJoinChallengeHeaders]:
+        return self._request("begin_game_join_challenge", parameters={ }, body=game_join_challenge_request)
 
     def send_swagger(self) -> ClientResponse[str | StatusResponse, SendSwaggerHeaders]:
         return self._request("send_swagger", parameters={ })
@@ -72,8 +75,11 @@ class AsyncClient(AsyncClientTransport):
     async def jwks(self) -> ClientResponse[JwksResponse | StatusResponse, JwksHeaders]:
         return await self._request("jwks", parameters={ })
 
-    async def login(self, *, login_request: LoginRequest) -> ClientResponse[StatusResponse | StatusResponse, LoginHeaders]:
-        return await self._request("login", parameters={ }, body=login_request)
+    async def issue_game_admission(self, *, game_admission_request: GameAdmissionRequest) -> ClientResponse[GameAdmissionResponse | StatusResponse, IssueGameAdmissionHeaders]:
+        return await self._request("issue_game_admission", parameters={ }, body=game_admission_request)
+
+    async def begin_game_join_challenge(self, *, game_join_challenge_request: GameJoinChallengeRequest) -> ClientResponse[GameJoinChallengeResponse | StatusResponse, BeginGameJoinChallengeHeaders]:
+        return await self._request("begin_game_join_challenge", parameters={ }, body=game_join_challenge_request)
 
     async def send_swagger(self) -> ClientResponse[str | StatusResponse, SendSwaggerHeaders]:
         return await self._request("send_swagger", parameters={ })

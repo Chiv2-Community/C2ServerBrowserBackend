@@ -8,9 +8,12 @@ from pydantic import Field, StrictStr
 from typing_extensions import Annotated
 from server_browser_models.models.ban_list_response import BanListResponse
 from server_browser_models.models.ban_status_response import BanStatusResponse
+from server_browser_models.models.game_admission_request import GameAdmissionRequest
+from server_browser_models.models.game_admission_response import GameAdmissionResponse
+from server_browser_models.models.game_join_challenge_request import GameJoinChallengeRequest
+from server_browser_models.models.game_join_challenge_response import GameJoinChallengeResponse
 from server_browser_models.models.ip_list_request import IpListRequest
 from server_browser_models.models.jwks_response import JwksResponse
-from server_browser_models.models.login_request import LoginRequest
 from server_browser_models.models.registration_response import RegistrationResponse
 from server_browser_models.models.server_list_response import ServerListResponse
 from server_browser_models.models.server_registration_request import ServerRegistrationRequest
@@ -29,7 +32,11 @@ class BaseApiV1Api(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def login(self, request: RequestContext, *, login_request: LoginRequest) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse]:
+    def issue_game_admission(self, request: RequestContext, *, game_admission_request: GameAdmissionRequest) -> ApiResponse[GameAdmissionResponse] | ApiResponse[StatusResponse]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def begin_game_join_challenge(self, request: RequestContext, *, game_join_challenge_request: GameJoinChallengeRequest) -> ApiResponse[GameJoinChallengeResponse] | ApiResponse[StatusResponse]:
         raise NotImplementedError
 
     @abstractmethod

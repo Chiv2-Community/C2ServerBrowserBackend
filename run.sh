@@ -1,3 +1,4 @@
 #!/bin/bash
-uv sync
-uv run uvicorn server_browser_backend.main:app --host 0.0.0.0 --port 8080 --no-proxy-headers "$@"
+set -euo pipefail
+uv sync --locked
+exec uv run --locked python -m server_browser_backend "$@"

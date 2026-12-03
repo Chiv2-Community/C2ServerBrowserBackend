@@ -12,9 +12,13 @@ from uuid import uuid4
 from server_browser_models.models import (
     BanListResponse,
     BanStatusResponse,
+    GameJoinChallengeRequest,
+    GameJoinChallengeResponse,
+    GameAdmissionRequest,
+    GameAdmissionResponse,
     IpListRequest,
     JwksResponse,
-    LoginRequest,
+    NoStore,
     RegistrationResponse,
     ServerListResponse,
     ServerRegistrationRequest,
@@ -24,8 +28,10 @@ from server_browser_models.models import (
     VerifiedListResponse,
 )
 from server_browser_models.runtime import IPAddress
+from server_browser_models.response_headers import (
+    BeginGameJoinChallengeHeaders, IssueGameAdmissionHeaders, JwksHeaders,
+)
 from server_browser_server.apis.api_v1_api_base import BaseApiV1Api
-from server_browser_models.response_headers import JwksHeaders
 from server_browser_server.runtime import ApiResponse, RequestContext
 
 from server_browser_backend.ip_list import IpList
@@ -36,8 +42,22 @@ from server_browser_backend.models.base_models import (
     server_response,
 )
 from server_browser_backend.routes.shared import RequestPolicy, get_ip, status
-from server_browser_backend.server_list import RegistryCapacity, SecretKeyMissing, ServerList
+from server_browser_backend.server_list import (
+    RegistryCapacity,
+    SecretKeyMissing,
+    ServerList,
+)
 from server_browser_backend.auth.signing import SigningKeys
+from server_browser_backend.auth.game_join import (
+    GameJoinService,
+    GameJoinRateLimited,
+    GameJoinCapacity,
+)
+from server_browser_backend.auth.game_identity import (
+    InvalidGameCredential,
+    GameIdentityUnavailable,
+)
+from server_browser_backend.server_list import InvalidJoinRegistration
 
 logger = logging.getLogger(__name__)
 
@@ -56,32 +76,92 @@ class BrowserApi(BaseApiV1Api):
         ban_list: IpList,
         verified_list: IpList,
         policy: RequestPolicy,
-        signing_keys: SigningKeys | None,
         show_registered_ips: Callable[[], bool],
+        game_join: GameJoinService | None,
+        game_signing_keys: SigningKeys | None = None,
     ):
         self.server_list = server_list
         self.ban_list = ban_list
         self.verified_list = verified_list
         self.policy = policy
-        self.signing_keys = signing_keys
         self.show_registered_ips = show_registered_ips
-
-    def before_operation(self, request: RequestContext, operation_id: str) -> None:
-        if operation_id not in {"jwks", "login"}:
-            self.policy.get_and_validate_ip(request)
+        self.game_join = game_join
+        self.game_signing_keys = game_signing_keys
 
     def jwks(self, request: RequestContext) -> ApiResponse[JwksResponse]:
         keys = (
-            self.signing_keys.get_jwks_response()
-            if self.signing_keys
+            self.game_signing_keys.get_jwks_response()
+            if self.game_signing_keys
             else JwksResponse(keys=[])
         )
-        return ApiResponse(keys, headers=JwksHeaders(cache_control="no-store"))
+        return ApiResponse(keys, headers=JwksHeaders(cache_control=NoStore.NO_MINUS_STORE))
 
-    def login(
-        self, request: RequestContext, login_request: LoginRequest
-    ) -> ApiResponse[StatusResponse]:
-        return status("auth_retired", "EOS authentication has been retired", 410)
+    def issue_game_admission(
+        self, request: RequestContext, game_admission_request: GameAdmissionRequest
+    ) -> ApiResponse[GameAdmissionResponse] | ApiResponse[StatusResponse]:
+        if self.game_join is None:
+            return status("game_join_disabled", "Game admission is not configured", 503)
+        body = game_admission_request
+        try:
+            server, ticket, expires = self.game_join.issue_admission(
+                get_ip(request), body.challenge_id, body.secret
+            )
+        except InvalidJoinRegistration:
+            return status("invalid_target", "No unique live target registration", 404)
+        except InvalidGameCredential:
+            return status("invalid_proof", "Account-control proof rejected", 401)
+        except GameJoinRateLimited:
+            return status("rate_limited", "Game join request limit exceeded", 429)
+        except (GameIdentityUnavailable, GameJoinCapacity):
+            return status("game_join_unavailable", "Game admission unavailable", 503)
+        return ApiResponse(
+            GameAdmissionResponse(server_id=server, ticket=ticket, expires_at=expires),
+            headers=IssueGameAdmissionHeaders(cache_control=NoStore.NO_MINUS_STORE),
+        )
+
+    def begin_game_join_challenge(
+        self,
+        request: RequestContext,
+        game_join_challenge_request: GameJoinChallengeRequest,
+    ) -> ApiResponse[GameJoinChallengeResponse] | ApiResponse[StatusResponse]:
+        if self.game_join is None:
+            return status(
+                "game_join_disabled", "Game join validation is not configured", 503
+            )
+        body = game_join_challenge_request
+        try:
+            challenge = self.game_join.begin(
+                get_ip(request),
+                body.target_ip,
+                body.target_port,
+                body.playfab_id,
+                body.commitment,
+                body.audience,
+            )
+        except InvalidJoinRegistration:
+            return status("invalid_target", "No unique live target registration", 404)
+        except InvalidGameCredential:
+            return status(
+                "invalid_challenge", "Account-control challenge rejected", 401
+            )
+        except GameJoinRateLimited:
+            return status("rate_limited", "Game join request limit exceeded", 429)
+        except GameJoinCapacity:
+            return status(
+                "game_join_unavailable", "Game join challenge capacity exhausted", 503
+            )
+        return ApiResponse(
+            GameJoinChallengeResponse(
+                challenge_id=challenge.challenge_id,
+                server_id=challenge.server_id,
+                expires_at=challenge.expires_at,
+            ),
+            headers=BeginGameJoinChallengeHeaders(cache_control=NoStore.NO_MINUS_STORE),
+        )
+
+    def before_operation(self, request: RequestContext, operation_id: str) -> None:
+        if operation_id != "jwks":
+            self.policy.get_and_validate_ip(request)
 
     def send_swagger(self, request: RequestContext) -> ApiResponse[str]:
         spec = files("server_browser_models").joinpath("openapi.yaml")
@@ -114,8 +194,15 @@ class BrowserApi(BaseApiV1Api):
         try:
             key = self.server_list.register(server)
         except RegistryCapacity:
-            logger.warning("Server registration rejected: capacity exhausted requester_ip=%r", get_ip(request))
-            return status("registration_capacity", "Server registration capacity exhausted; retry after registrations expire", 429)
+            logger.warning(
+                "Server registration rejected: capacity exhausted requester_ip=%r",
+                get_ip(request),
+            )
+            return status(
+                "registration_capacity",
+                "Server registration capacity exhausted; retry after registrations expire",
+                429,
+            )
         logger.info(
             "Server registered server_id=%r name=%r ip=%s game_port=%s verified=%s",
             server.unique_id,
@@ -159,7 +246,9 @@ class BrowserApi(BaseApiV1Api):
             request,
             server_id,
             x_chiv2_server_browser_key,
-            lambda server: server.with_update(update_registered_server, datetime.now().timestamp()),
+            lambda server: server.with_update(
+                update_registered_server, datetime.now().timestamp()
+            ),
             operation="update",
         )
 
@@ -351,7 +440,8 @@ class BrowserApi(BaseApiV1Api):
             )
             return status("unauthorized", "Invalid IP address", 401)
         server = self.server_list.update(
-            server_id, key,
+            server_id,
+            key,
             lambda existing: self.policy.with_current_verification(transform(existing)),
         )
         if server is None:

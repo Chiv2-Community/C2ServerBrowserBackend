@@ -12,6 +12,37 @@ import yaml
 from server_browser_codegen import generation
 
 
+def test_generated_fastapi_import_without_framework_header_extension(tmp_path):
+    contract = Path("assets/chiv2-server-browser-api.yaml")
+    _, spec = generation.load_contract(Path(__file__).resolve().parents[4])
+    del spec["x-framework-response-headers"]
+    spec["paths"]["/api/v1/servers"]["get"]["responses"]["200"]["headers"].update({
+        "X-Str": {"schema": {"type": "string"}},
+        "X-Models": {"schema": {"type": "boolean"}},
+        "X-Policy": {"$ref": "#/components/headers/PlayFabValidation"},
+    })
+    (tmp_path / contract.parent).mkdir()
+    (tmp_path / contract).write_text(yaml.safe_dump(spec))
+    generation.generate(tmp_path)
+    paths = [tmp_path / f"sdk/python/server-browser-{name}/src" for name in generation.PACKAGES]
+    subprocess.run(
+        [sys.executable, "-c", """
+from pathlib import Path
+import server_browser_fastapi.runtime as runtime
+import server_browser_models.response_headers as headers
+from typing import get_type_hints
+from server_browser_models.models import PlayFabValidation
+assert all(Path(module.__file__).is_relative_to(Path.cwd()) for module in (runtime, headers))
+hints = get_type_hints(headers.GetServersHeaders)
+assert hints["str"] == str | None and hints["models"] == bool | None
+assert hints["policy"] == PlayFabValidation | None
+message = {"type": "http.response.start", "status": 200, "headers": []}
+runtime.apply_framework_headers(message, headers.FrameworkResponseHeaders())
+assert message["headers"] == []
+"""],
+        cwd=tmp_path, env={**os.environ, "PYTHONPATH": os.pathsep.join(map(str, paths))},
+        check=True,
+    )
 
 
 def test_generated_drift_check_detects_missing_extra_and_edited_files(tmp_path):

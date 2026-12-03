@@ -144,7 +144,7 @@ def test_trusted_proxy_only_accepts_valid_forwarded_values(app, peer, canonical)
 def test_oversized_json_returns_413_without_echoing_content(app):
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/auth/login", json={"token": "secret-sentinel" * 100000}
+            "/api/v1/servers", json={"name": "secret-sentinel" * 100000}
         )
     assert response.status_code == 413
     assert response.json()["status"] == "payload_too_large"
@@ -202,23 +202,23 @@ def test_declared_oversized_body_is_rejected_before_receiving():
 
 
 def test_json_at_the_size_limit_is_accepted(app):
-    body = b'{"token":"x"}'
+    body = b'{"name":"test","description":"","current_map":"map","player_count":0,"max_players":32,"ports":{"game":7777,"ping":7778,"a2s":7779}}'
     body += b" " * (contract()["x-max-json-body-bytes"] - len(body))
-    with TestClient(app) as client:
+    with TestClient(app, client=("127.0.0.1", 1234)) as client:
         assert (
             client.post(
-                "/api/v1/auth/login",
+                "/api/v1/servers",
                 content=body,
                 headers={"Content-Type": "application/json"},
             ).status_code
-            == 410
+            == 201
         )
 
 
 def test_deep_json_is_rejected_without_server_error(app):
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/auth/login",
+            "/api/v1/servers",
             content=b"[" * 2000 + b"]" * 2000,
             headers={"Content-Type": "application/json"},
         )

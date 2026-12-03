@@ -6,12 +6,14 @@ from server_browser_fastapi.apis.api_v1_api import \
     create_router as browser_router
 from server_browser_fastapi.apis.chiv2_compat_api import \
     create_router as compatibility_router
-from server_browser_fastapi.runtime import JsonBodyTimeout, JsonMissing, PayloadTooLarge, automatic_options
+from server_browser_fastapi.runtime import JsonBodyTimeout, JsonMissing, PayloadTooLarge, automatic_options, apply_framework_headers
+from server_browser_models.models import PlayFabValidation, PolicyExposure
+from server_browser_models.response_headers import FrameworkResponseHeaders
 from server_browser_models.runtime import (DictKeyError, DictTypeError,
                                            SchemaValidationError, contract)
 from server_browser_server.apis.api_v1_api_base import BaseApiV1Api
 from server_browser_server.apis.chiv2_compat_api_base import BaseChiv2CompatApi
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from server_browser_backend import error_handlers
 from server_browser_backend.ip_address import canonical_address, canonical_network
@@ -68,7 +70,11 @@ class Application(FastAPI):
         # updates this per-request scope before endpoints and access logging.
         token = request_scope.set(scope if scope["type"] == "http" else None)
         try:
-            await super().__call__(scope, receive, send)
+            async def send_response(message: Message) -> None:
+                apply_framework_headers(message, self.response_headers)
+                await send(message)
+
+            await super().__call__(scope, receive, send_response)
         except BaseException as exc:
             # Uvicorn logs escaping errors after the request context is reset.
             setattr(exc, "_request_log_ip", requestor_ip(request_scope.get()))
@@ -76,9 +82,13 @@ class Application(FastAPI):
         finally:
             request_scope.reset(token)
 
-    def __init__(self, browser_api: BaseApiV1Api, compatibility_api: BaseChiv2CompatApi, *, debug_mode: bool, trusted_proxies: tuple[str, ...] = ("127.0.0.1/32", "::1/128")):
+    def __init__(self, browser_api: BaseApiV1Api, compatibility_api: BaseChiv2CompatApi, *, debug_mode: bool, playfab_validation: bool = True, trusted_proxies: tuple[str, ...] = ("127.0.0.1/32", "::1/128")):
         super().__init__(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
         self.browser_api = browser_api
+        self.response_headers = FrameworkResponseHeaders(
+            play_fab_validation=PlayFabValidation.ENABLED if playfab_validation else PlayFabValidation.DISABLED,
+            access_control_expose_headers=PolicyExposure.X_MINUS_PLAY_FAB_MINUS_VALIDATION,
+        )
         self.compatibility_api = compatibility_api
         self.add_middleware(ForwardedHeaders, trusted_proxies=trusted_proxies)
         self.exception_handler(JsonMissing)(error_handlers.handle_json_missing)

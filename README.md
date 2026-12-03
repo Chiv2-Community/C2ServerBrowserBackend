@@ -8,8 +8,19 @@ their generation and release artifacts; consumers pin SDK versions or commits.
 
 ## Running the server 
 
+Follow [Server setup](docs/server-setup.md) to choose an admission mode, provision
+the verifier, and start the backend. The [authentication scheme](docs/unchained-authentication.md)
+explains what a join ticket proves and how hosts verify it.
+
+**Migrating:** Replace `--no-playfab-verify` with `--admission-mode self-signed`
+and `--no-playfab-validation` with `--admission-mode disabled`. For either signing
+mode, pass the canonical backend URL with `--game-join-audience` instead of
+exporting `GAME_JOIN_AUDIENCE`.
+
 ### Docker
-The preferred method for running this server is via docker.
+
+For the default verified mode, [provision the verifier in Docker](docs/server-setup.md#containers).
+Replace `https://browser.example` below with your backend URL.
 
 ```
 HOST_CONFIG_DIR=$(pwd)/config
@@ -17,10 +28,12 @@ docker run \
   -p 8080:8080 \
   -e ADMIN_KEY='YOUR_SECRET_KEY_FOR_MANAGING_BANS' \
   -e CONFIG_DIR='/config' \
+  -e STEAM_SESSION_FILE='/config/verifier-session.json' \
   -e UVICORN_WORKERS=1 \
   -v $HOST_CONFIG_DIR:/config \
   -it \
-  ghcr.io/chiv2-community/c2serverbrowserbackend:latest
+  ghcr.io/chiv2-community/c2serverbrowserbackend:latest \
+  --game-join-audience https://browser.example
 ```
 
 The server can be configured using environment variables:
@@ -34,8 +47,8 @@ The server can be configured using environment variables:
 - `MAX_REGISTERED_SERVERS_PER_IP`: Per-source-IP registration cap; defaults to 16.
   Both caps must be positive integers. Hosts sharing a public IP share its cap.
 - `CONFIG_DIR`: The directory where configuration files are stored (e.g. `allow_list.txt`, `ban_list.txt`).
-- `DISCORD_SIGNING_KEYRING`: Path to an explicitly provisioned persistent signing
-  keyring. Unset publishes an empty JWKS; an invalid configured path fails startup.
+- `STEAM_SESSION_FILE`: Private, writable credential file shared by QR login and
+  the server. Defaults to `$CONFIG_DIR/verifier-session.json`.
 - `UVICORN_HOST`: Listener address (default: `0.0.0.0`).
 - `UVICORN_PORT`: Listener port (default: `8080`).
 - `UVICORN_WORKERS`: Worker processes (default: `1`). Keep one worker while
@@ -46,16 +59,14 @@ The server can be configured using environment variables:
 - `EXPOSE_REGISTERED_IPS`: Set to `1` to include observed and advertised IP
   fields in `/api/v1/servers` for diagnostics; omitted by default.
 
-Container arguments are passed directly to Uvicorn. Gunicorn and its
+With `ADMIN_KEY` set, run the browser without admissions using
+`./run-in-docker.sh -- --admission-mode disabled` (PowerShell:
+`.\run-in-docker.ps1 -AdmissionMode disabled`). For verified mode use
+`./run-in-docker.sh -- --game-join-audience https://browser.example`
+(PowerShell: `.\run-in-docker.ps1 -GameJoinAudience https://browser.example`).
+Other container arguments are passed to Uvicorn. Gunicorn and its
 `GUNICORN_*` settings are no longer used; migrate deployment settings above.
 There is no equivalent of Gunicorn's worker request timeout or thread setting.
-
-### Discord authentication (development)
-
-Discord signing/JWKS and internal session-storage foundations are available,
-but OAuth/session APIs and game admission are not yet implemented. See
-[Discord authentication](docs/discord-auth.md) for provisioning, rotation,
-storage limits, and rollout gates.
 
 ### Logs
 
@@ -98,7 +109,7 @@ own console handlers and log-level settings.
 The default listener is IPv4. To listen on IPv6:
 
 ```bash
-./run.sh --host ::
+./run.sh --game-join-audience https://browser.example --host ::
 ```
 
 For Docker, set `UVICORN_HOST=::`. Do not assume an IPv6 listener accepts IPv4;
@@ -144,9 +155,8 @@ and do not run independent writers or multiple backend workers against them.
 ### UV
 This is a [uv](https://docs.astral.sh/uv/) project, and as such dependencies are managed via `uv`.
 
-Then the project can be run via `./run.sh`
-
-Try running with `--help` to see what options are available.
+For a local server browser without admission tickets, run `./run.sh --admission-mode disabled`.
+Run `./run.sh --help` for all admission options.
 
 Tests can be run via `./ci.sh`
 
