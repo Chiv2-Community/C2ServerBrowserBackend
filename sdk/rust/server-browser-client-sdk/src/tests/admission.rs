@@ -337,9 +337,13 @@ fn malformed_snapshots_do_not_replace_working_keys() {
     );
     let mut invalid = keys().1.clone();
     invalid.alg = "HS256".into();
-    assert_eq!(
-        verifier.replace_keys(JwksResponse::new(vec![invalid])),
-        Err(AdmissionError::Configuration)
-    );
+    let mut even_modulus = keys().1.clone();
+    even_modulus.n = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([0xfe; 256]);
+    for key in [invalid, even_modulus] {
+        assert_eq!(
+            verifier.replace_keys(JwksResponse::new(vec![key])),
+            Err(AdmissionError::Configuration)
+        );
+    }
     assert!(verifier.consume_at(&token(&claims(now)), now).is_ok());
 }

@@ -205,8 +205,16 @@ impl AdmissionVerifier {
             {
                 return Err(AdmissionError::Configuration);
             }
-            let key = DecodingKey::from_rsa_components(&jwk.n, &jwk.e)
+            let modulus = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(jwk.n)
                 .map_err(|_| AdmissionError::Configuration)?;
+            let n = rsa::BigUint::from_bytes_be(&modulus);
+            if modulus.first() == Some(&0) || n.bits() < 2048 {
+                return Err(AdmissionError::Configuration);
+            }
+            rsa::RsaPublicKey::new_with_max_size(n, 65_537u32.into(), 8192)
+                .map_err(|_| AdmissionError::Configuration)?;
+            let key = DecodingKey::from_rsa_raw_components(&modulus, &[1, 0, 1]);
             keys.insert(jwk.kid, key);
         }
         Ok(keys)
