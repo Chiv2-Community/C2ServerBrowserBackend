@@ -28,8 +28,14 @@ pub enum AdmissionError {
     Configuration,
     /// No fresh verification key is available.
     KeysUnavailable,
-    /// Invalid signature, header, claims, or identity.
+    /// Invalid header, claims, or identity.
     Rejected,
+    /// JWT signature did not match the signing key.
+    InvalidSignature,
+    /// Authenticated token targets another registration.
+    AudienceMismatch,
+    /// Authenticated token has expired.
+    Expired,
     /// This admission has already been consumed.
     Replay,
     /// Replay protection is full; admission fails closed.
@@ -307,7 +313,15 @@ impl AdmissionVerifier {
             .get(&header.kid)
             .ok_or(AdmissionError::KeysUnavailable)?;
         let claims = decode::<GameAdmissionClaims>(token, key, &self.validation)
-            .map_err(|_| AdmissionError::Rejected)?
+            .map_err(|err| {
+                use jsonwebtoken::errors::ErrorKind;
+                match err.kind() {
+                    ErrorKind::InvalidSignature => AdmissionError::InvalidSignature,
+                    ErrorKind::InvalidAudience => AdmissionError::AudienceMismatch,
+                    ErrorKind::ExpiredSignature => AdmissionError::Expired,
+                    _ => AdmissionError::Rejected,
+                }
+            })?
             .claims;
         let playfab = !claims.sub.is_empty()
             && claims.sub.len() <= 64
@@ -318,12 +332,14 @@ impl AdmissionVerifier {
         if claims.version != 2
             || !playfab
             || claims.nbf != claims.iat
-            // jsonwebtoken accepts exp == now; admissions expire at that second.
-            || claims.exp <= now
             || !(1..=60).contains(&claims.exp.saturating_sub(claims.iat))
             || !canonical_uuid(&claims.jti)
         {
             return Err(AdmissionError::Rejected);
+        }
+        // jsonwebtoken accepts exp == now; admissions expire at that second.
+        if claims.exp <= now {
+            return Err(AdmissionError::Expired);
         }
         state.consumed.retain(|_, expires| *expires > now);
         if state.consumed.contains_key(&claims.jti) {

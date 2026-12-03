@@ -153,7 +153,7 @@ fn early_verification_does_not_consume_or_bypass_final_validation() {
     }
     assert_eq!(
         verifier.validate_at(&ticket, now + 60, false),
-        Err(AdmissionError::Rejected)
+        Err(AdmissionError::Expired)
     );
     assert!(verifier.consume_at(&ticket, now).is_ok());
     assert_eq!(
@@ -214,11 +214,16 @@ fn rejects_invalid_claims_without_consuming_valid_token() {
     ] {
         let verifier = verifier();
         let mut bad = claims(now);
+        let expected = match (field, &value) {
+            ("aud", v) if v.is_string() => AdmissionError::AudienceMismatch,
+            ("exp", v) if v.as_i64() == Some(now) => AdmissionError::Expired,
+            _ => AdmissionError::Rejected,
+        };
         bad[field] = value;
         for consume in [false, true] {
             assert_eq!(
                 verifier.validate_at(&token(&bad), now, consume),
-                Err(AdmissionError::Rejected),
+                Err(expected),
                 "{field}"
             );
         }

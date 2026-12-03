@@ -47,7 +47,10 @@ async fn accepted_registrations_fetch_keys_and_loss_pauses_before_reregistration
     let state = attach(&mut fixture, issuer);
     assert_eq!(state.verify(&probe()), Err(AdmissionError::KeysUnavailable));
     fixture.registration.poll().await.unwrap();
-    assert_eq!(state.verify(&probe()), Err(AdmissionError::Rejected));
+    assert_eq!(
+        state.verify(&probe()),
+        Err(AdmissionError::InvalidSignature)
+    );
     let original = state.verifier_for_refresh().unwrap();
     fixture.clock.advance(30);
     fixture.registration.poll().await.unwrap();
@@ -72,7 +75,10 @@ async fn accepted_registrations_fetch_keys_and_loss_pauses_before_reregistration
         &original,
         &state.verifier_for_refresh().unwrap()
     ));
-    assert_eq!(state.verify(&probe()), Err(AdmissionError::Rejected));
+    assert_eq!(
+        state.verify(&probe()),
+        Err(AdmissionError::InvalidSignature)
+    );
     fixture.registration.stop().await.unwrap();
     assert_eq!(state.verify(&probe()), Err(AdmissionError::KeysUnavailable));
     server.join().unwrap();
@@ -84,7 +90,10 @@ async fn retry_pauses_previously_active_admissions() {
     let mut fixture = fixture();
     let state = attach(&mut fixture, issuer);
     fixture.registration.poll().await.unwrap();
-    assert_eq!(state.verify(&probe()), Err(AdmissionError::Rejected));
+    assert_eq!(
+        state.verify(&probe()),
+        Err(AdmissionError::InvalidSignature)
+    );
     fixture.clock.advance(30);
     fixture
         .transport
@@ -103,7 +112,10 @@ async fn dropping_an_active_manager_pauses_its_shared_admission_state() {
     let mut fixture = fixture();
     let state = attach(&mut fixture, issuer);
     fixture.registration.poll().await.unwrap();
-    assert_eq!(state.verify(&probe()), Err(AdmissionError::Rejected));
+    assert_eq!(
+        state.verify(&probe()),
+        Err(AdmissionError::InvalidSignature)
+    );
     drop(fixture.registration);
     assert_eq!(state.verify(&probe()), Err(AdmissionError::KeysUnavailable));
     server.join().unwrap();
@@ -121,7 +133,7 @@ async fn driver_refresh_recovers_keys_without_replacing_the_verifier() {
     let driver = fixture.registration.run(&control, |_| {});
     tokio::pin!(driver);
     let recovered = async {
-        while state.verify(&probe()) != Err(AdmissionError::Rejected) {
+        while state.verify(&probe()) != Err(AdmissionError::InvalidSignature) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     };
