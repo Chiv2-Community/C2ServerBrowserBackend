@@ -12,13 +12,7 @@ use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
 use serde::{de::Error as _, Deserialize, Serialize};
 
-#[derive(Debug)]
-pub struct GetMotdResponse {
-    pub body: models::TbioMotdResponse,
-    pub headers: models::GetMotdHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type GetMotdResponse = super::ApiResponse<models::TbioMotdResponse, models::GetMotdHeaders>;
 /// Typed HTTP errors from [`get_motd`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -53,7 +47,7 @@ pub async fn get_motd(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -89,13 +83,8 @@ pub async fn get_motd(
     }
 }
 
-#[derive(Debug)]
-pub struct PlayfabClientMatchmakeResponse {
-    pub body: models::PlayfabMatchmakeResponse,
-    pub headers: models::PlayfabClientMatchmakeHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type PlayfabClientMatchmakeResponse =
+    super::ApiResponse<models::PlayfabMatchmakeResponse, models::PlayfabClientMatchmakeHeaders>;
 /// Typed HTTP errors from [`playfab_client_matchmake`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -135,7 +124,7 @@ pub async fn playfab_client_matchmake(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -182,13 +171,8 @@ pub async fn playfab_client_matchmake(
     }
 }
 
-#[derive(Debug)]
-pub struct TbioGetServersResponse {
-    pub body: models::TbioServerListResponse,
-    pub headers: models::TbioGetServersHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type TbioGetServersResponse =
+    super::ApiResponse<models::TbioServerListResponse, models::TbioGetServersHeaders>;
 /// Typed HTTP errors from [`tbio_get_servers`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -220,7 +204,7 @@ pub async fn tbio_get_servers(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp

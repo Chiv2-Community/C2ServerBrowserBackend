@@ -1,0 +1,3 @@
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub enum $name {
+$variants}

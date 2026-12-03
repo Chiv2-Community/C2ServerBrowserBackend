@@ -12,13 +12,8 @@ use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
 use serde::{de::Error as _, Deserialize, Serialize};
 
-#[derive(Debug)]
-pub struct AddToBanListResponse {
-    pub body: models::BanListResponse,
-    pub headers: models::AddToBanListHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type AddToBanListResponse =
+    super::ApiResponse<models::BanListResponse, models::AddToBanListHeaders>;
 /// Typed HTTP errors from [`add_to_ban_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -59,7 +54,7 @@ pub async fn add_to_ban_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -105,13 +100,8 @@ pub async fn add_to_ban_list(
     }
 }
 
-#[derive(Debug)]
-pub struct AddToVerifiedListResponse {
-    pub body: models::VerifiedListResponse,
-    pub headers: models::AddToVerifiedListHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type AddToVerifiedListResponse =
+    super::ApiResponse<models::VerifiedListResponse, models::AddToVerifiedListHeaders>;
 /// Typed HTTP errors from [`add_to_verified_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -156,7 +146,7 @@ pub async fn add_to_verified_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -202,13 +192,8 @@ pub async fn add_to_verified_list(
     }
 }
 
-#[derive(Debug)]
-pub struct BeginGameJoinChallengeResponse {
-    pub body: models::GameJoinChallengeResponse,
-    pub headers: models::BeginGameJoinChallengeHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type BeginGameJoinChallengeResponse =
+    super::ApiResponse<models::GameJoinChallengeResponse, models::BeginGameJoinChallengeHeaders>;
 /// Typed HTTP errors from [`begin_game_join_challenge`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -247,7 +232,7 @@ pub async fn begin_game_join_challenge(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -297,13 +282,8 @@ pub async fn begin_game_join_challenge(
     }
 }
 
-#[derive(Debug)]
-pub struct CheckBannedResponse {
-    pub body: models::BanStatusResponse,
-    pub headers: models::CheckBannedHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type CheckBannedResponse =
+    super::ApiResponse<models::BanStatusResponse, models::CheckBannedHeaders>;
 /// Typed HTTP errors from [`check_banned`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -339,7 +319,7 @@ pub async fn check_banned(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -375,13 +355,8 @@ pub async fn check_banned(
     }
 }
 
-#[derive(Debug)]
-pub struct DeleteServerResponse {
-    pub body: models::StatusResponse,
-    pub headers: models::DeleteServerHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type DeleteServerResponse =
+    super::ApiResponse<models::StatusResponse, models::DeleteServerHeaders>;
 /// Typed HTTP errors from [`delete_server`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -428,7 +403,7 @@ pub async fn delete_server(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -478,13 +453,8 @@ pub async fn delete_server(
     }
 }
 
-#[derive(Debug)]
-pub struct GetBanListResponse {
-    pub body: models::BanListResponse,
-    pub headers: models::GetBanListHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type GetBanListResponse =
+    super::ApiResponse<models::BanListResponse, models::GetBanListHeaders>;
 /// Typed HTTP errors from [`get_ban_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -521,7 +491,7 @@ pub async fn get_ban_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -561,13 +531,8 @@ pub async fn get_ban_list(
     }
 }
 
-#[derive(Debug)]
-pub struct GetServersResponse {
-    pub body: models::ServerListResponse,
-    pub headers: models::GetServersHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type GetServersResponse =
+    super::ApiResponse<models::ServerListResponse, models::GetServersHeaders>;
 /// Typed HTTP errors from [`get_servers`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -597,7 +562,7 @@ pub async fn get_servers(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -633,13 +598,8 @@ pub async fn get_servers(
     }
 }
 
-#[derive(Debug)]
-pub struct GetVerifiedListResponse {
-    pub body: models::VerifiedListResponse,
-    pub headers: models::GetVerifiedListHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type GetVerifiedListResponse =
+    super::ApiResponse<models::VerifiedListResponse, models::GetVerifiedListHeaders>;
 /// Typed HTTP errors from [`get_verified_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -676,7 +636,7 @@ pub async fn get_verified_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -718,13 +678,7 @@ pub async fn get_verified_list(
     }
 }
 
-#[derive(Debug)]
-pub struct HeartbeatResponse {
-    pub body: models::UpdateResponse,
-    pub headers: models::HeartbeatHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type HeartbeatResponse = super::ApiResponse<models::UpdateResponse, models::HeartbeatHeaders>;
 /// Typed HTTP errors from [`heartbeat`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -772,7 +726,7 @@ pub async fn heartbeat(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -824,13 +778,8 @@ pub async fn heartbeat(
     }
 }
 
-#[derive(Debug)]
-pub struct IssueGameAdmissionResponse {
-    pub body: models::GameAdmissionResponse,
-    pub headers: models::IssueGameAdmissionHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type IssueGameAdmissionResponse =
+    super::ApiResponse<models::GameAdmissionResponse, models::IssueGameAdmissionHeaders>;
 /// Typed HTTP errors from [`issue_game_admission`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -869,7 +818,7 @@ pub async fn issue_game_admission(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -907,13 +856,7 @@ pub async fn issue_game_admission(
     }
 }
 
-#[derive(Debug)]
-pub struct JwksResponse {
-    pub body: models::JwksResponse,
-    pub headers: models::JwksHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type JwksResponse = super::ApiResponse<models::JwksResponse, models::JwksHeaders>;
 /// Typed HTTP errors from [`jwks`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -944,7 +887,7 @@ pub async fn jwks(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -980,13 +923,8 @@ pub async fn jwks(
     }
 }
 
-#[derive(Debug)]
-pub struct RegisterResponse {
-    pub body: models::RegistrationResponse,
-    pub headers: models::RegisterHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type RegisterResponse =
+    super::ApiResponse<models::RegistrationResponse, models::RegisterHeaders>;
 /// Typed HTTP errors from [`register`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1024,7 +962,7 @@ pub async fn register(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -1068,13 +1006,8 @@ pub async fn register(
     }
 }
 
-#[derive(Debug)]
-pub struct RemoveFromBanListResponse {
-    pub body: models::BanListResponse,
-    pub headers: models::RemoveFromBanListHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type RemoveFromBanListResponse =
+    super::ApiResponse<models::BanListResponse, models::RemoveFromBanListHeaders>;
 /// Typed HTTP errors from [`remove_from_ban_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1120,7 +1053,7 @@ pub async fn remove_from_ban_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -1166,13 +1099,8 @@ pub async fn remove_from_ban_list(
     }
 }
 
-#[derive(Debug)]
-pub struct RemoveFromVerifiedListResponse {
-    pub body: models::VerifiedListResponse,
-    pub headers: models::RemoveFromVerifiedListHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type RemoveFromVerifiedListResponse =
+    super::ApiResponse<models::VerifiedListResponse, models::RemoveFromVerifiedListHeaders>;
 /// Typed HTTP errors from [`remove_from_verified_list`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1219,7 +1147,7 @@ pub async fn remove_from_verified_list(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -1266,13 +1194,7 @@ pub async fn remove_from_verified_list(
     }
 }
 
-#[derive(Debug)]
-pub struct SendSwaggerResponse {
-    pub body: String,
-    pub headers: models::SendSwaggerHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type SendSwaggerResponse = super::ApiResponse<String, models::SendSwaggerHeaders>;
 /// Typed HTTP errors from [`send_swagger`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1302,7 +1224,7 @@ pub async fn send_swagger(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp
@@ -1357,13 +1279,7 @@ pub async fn send_swagger(
     }
 }
 
-#[derive(Debug)]
-pub struct UpdateResponse {
-    pub body: models::UpdateResponse,
-    pub headers: models::UpdateHeaders,
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type UpdateResponse = super::ApiResponse<models::UpdateResponse, models::UpdateHeaders>;
 /// Typed HTTP errors from [`update`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1413,7 +1329,7 @@ pub async fn update(
         raw_headers
             .get_all(wire)
             .iter()
-            .map(|value| value.to_str().unwrap_or("\0").to_owned())
+            .map(|value| value.to_str().unwrap_or("\0"))
             .collect()
     });
     let content_type = resp

@@ -5,7 +5,47 @@ from __future__ import annotations
 import json
 import keyword
 import re
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from importlib.resources import files
+from string import Template
+
+
+@dataclass(frozen=True)
+class HeaderField:
+    name: str
+    wire: str
+    kind: str
+    enum: tuple[str, ...] | None
+    enum_type: str | None
+    default: str | int | float | bool | None
+    has_default: bool
+
+
+@dataclass(frozen=True)
+class RouteHeaders:
+    operation_id: str
+    name: str
+    fields: tuple[HeaderField, ...]
+    responses: tuple[tuple[str, tuple[str, ...]], ...]
+
+
+def operations(spec: dict) -> Iterator[tuple[dict, dict]]:
+    for path in spec.get("paths", {}).values():
+        for method, operation in path.items():
+            if method in {"get", "post", "put", "delete", "patch", "head", "options"}:
+                yield path, operation
+
+
+def normalize_response_headers(spec: dict, routes: Sequence[RouteHeaders]) -> None:
+    """Annotate generator input, never the source contract."""
+    names = {route.operation_id: route.name for route in routes}
+    for _, operation in operations(spec):
+        operation["x-response-headers"] = names[operation["operationId"]]
+
+
+def render(template: str, **context: str) -> str:
+    return Template(files("server_browser_codegen").joinpath("templates", template).read_text()).substitute(context)
 
 
 def resolve(spec: dict, value: dict) -> dict:
@@ -35,136 +75,151 @@ def field_name(wire: str) -> str:
     return name
 
 
-def metadata(spec: dict) -> list[dict]:
+def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
+    """Validate and resolve one declaration without retaining mutable schemas."""
+    header = resolve(spec, header)
+    if set(header) - {"description", "schema", "required", "deprecated", "style", "explode", "example", "examples"}:
+        raise ValueError(f"Unsupported response header declaration: {wire}")
+    if header.get("style", "simple") != "simple" or header.get("explode", False):
+        raise ValueError("Unsupported response header serialization")
+    schema = resolve(spec, header.get("schema", {}))
+    if set(schema) - {"type", "enum", "default", "description", "title", "example"}:
+        raise ValueError(f"Unsupported response header schema: {wire}")
+    if schema.get("type") not in {"string", "integer", "number", "boolean"}:
+        raise ValueError(f"Unsupported response header type: {wire}")
+    typ = schema["type"]
+    if "enum" in schema and (typ != "string" or not all(isinstance(v, str) for v in schema["enum"])):
+        raise ValueError("Only string response header enums are supported")
+    if "enum" in schema and not schema["enum"]:
+        raise ValueError("Response header enums must not be empty")
+    if "default" in schema:
+        default = schema["default"]
+        valid = {
+            "string": isinstance(default, str),
+            "integer": type(default) is int and -(2**63) <= default < 2**63,
+            "number": type(default) in (int, float),
+            "boolean": type(default) is bool,
+        }[typ]
+        if not valid:
+            raise ValueError("Response header default has the wrong type")
+        if schema.get("enum") and default not in schema["enum"]:
+            raise ValueError("Response header default must be an enum member")
+    reference = header["schema"].get("$ref")
+    while reference:
+        target = spec
+        for part in reference.removeprefix("#/").split("/"):
+            target = target[part.replace("~1", "/").replace("~0", "~")]
+        if "$ref" not in target:
+            break
+        reference = target["$ref"]
+    enum_type = reference.rsplit("/", 1)[1] if reference and "enum" in schema else None
+    return HeaderField(
+        field_name(wire), wire.lower(), typ,
+        tuple(schema["enum"]) if "enum" in schema else None,
+        enum_type, schema.get("default"), "default" in schema,
+    )
+
+
+def metadata(spec: dict) -> tuple[RouteHeaders, ...]:
     result = []
-    paths = list(spec.get("paths", {}).values())
+    route_operations = [operation for _, operation in operations(spec)]
     if "x-framework-response-headers" in spec:
-        paths.append({"get": {"operationId": "framework_response", "responses": {
+        route_operations.append({"operationId": "framework_response", "responses": {
             "default": {"headers": spec["x-framework-response-headers"]},
-        }}})
-    for path in paths:
-        for method, operation in path.items():
-            if method not in {"get", "post", "put", "delete", "patch", "head", "options"}:
-                continue
-            fields: dict[str, dict] = {}
-            responses = {}
-            for status, response in operation["responses"].items():
-                status = str(status)
-                if status != "default" and not re.fullmatch(r"[1-5][0-9]{2}", status):
-                    raise ValueError("Unsupported response header status selector")
-                members = []
-                for wire, header in resolve(spec, response).get("headers", {}).items():
-                    header = resolve(spec, header)
-                    if set(header) - {"description", "schema", "required", "deprecated", "style", "explode", "example", "examples"}:
-                        raise ValueError(f"Unsupported response header declaration: {wire}")
-                    if header.get("style", "simple") != "simple" or header.get("explode", False):
-                        raise ValueError("Unsupported response header serialization")
-                    schema = resolve(spec, header.get("schema", {}))
-                    if set(schema) - {"type", "enum", "default", "description", "title", "example"}:
-                        raise ValueError(f"Unsupported response header schema: {wire}")
-                    if schema.get("type") not in {"string", "integer", "number", "boolean"}:
-                        raise ValueError(f"Unsupported response header type: {wire}")
-                    typ = schema["type"]
-                    if "enum" in schema and (typ != "string" or not all(isinstance(v, str) for v in schema["enum"])):
-                        raise ValueError("Only string response header enums are supported")
-                    if "enum" in schema and not schema["enum"]:
-                        raise ValueError("Response header enums must not be empty")
-                    if "default" in schema:
-                        default = schema["default"]
-                        valid = {
-                            "string": isinstance(default, str),
-                            "integer": type(default) is int and -(2**63) <= default < 2**63,
-                            "number": type(default) in (int, float),
-                            "boolean": type(default) is bool,
-                        }[typ]
-                        if not valid:
-                            raise ValueError("Response header default has the wrong type")
-                    if "default" in schema and schema.get("enum") and schema["default"] not in schema["enum"]:
-                        raise ValueError("Response header default must be an enum member")
-                    field = field_name(wire)
-                    reference = header["schema"].get("$ref")
-                    while reference:
-                        target = spec
-                        for part in reference.removeprefix("#/").split("/"):
-                            target = target[part.replace("~1", "/").replace("~0", "~")]
-                        if "$ref" not in target:
-                            break
-                        reference = target["$ref"]
-                    enum_type = reference.rsplit("/", 1)[1] if reference and "enum" in schema else None
-                    definition = {"field": field, "wire": wire.lower(), "schema": schema, "enum_type": enum_type}
-                    if field in fields and fields[field] != definition:
-                        raise ValueError(f"Incompatible response header declarations: {wire}")
-                    fields[field] = definition
-                    members.append(field)
-                responses[status] = members
-            result.append({"id": operation["operationId"], "name": camel(operation["operationId"]) + "Headers", "fields": fields, "responses": responses})
-    return result
+        }})
+    for operation in route_operations:
+        fields: dict[str, HeaderField] = {}
+        responses = {}
+        for status, response in operation["responses"].items():
+            status = str(status)
+            if status != "default" and not re.fullmatch(r"[1-5][0-9]{2}", status):
+                raise ValueError("Unsupported response header status selector")
+            members = []
+            for wire, header in resolve(spec, response).get("headers", {}).items():
+                definition = header_field(spec, wire, header)
+                field = definition.name
+                if field in fields and fields[field] != definition:
+                    raise ValueError(f"Incompatible response header declarations: {wire}")
+                fields[field] = definition
+                members.append(field)
+            responses[status] = tuple(members)
+        result.append(RouteHeaders(
+            operation["operationId"], camel(operation["operationId"]) + "Headers",
+            tuple(fields.values()), tuple(responses.items()),
+        ))
+    return tuple(result)
 
 
-def python_source(spec: dict) -> str:
-    routes = metadata(spec)
-    lines = ['"""Generated HTTP metadata; not JSON body models."""', "from dataclasses import dataclass", "from enum import Enum", "import json", "import math", "from typing import Any, Callable, ClassVar, Literal", "from . import models", "",
-             "class ResponseHeaders:", '    """Typed metadata accepted by the generated server encoder."""',
-             "    operation_id: ClassVar[str]", ""]
-    for route in routes:
-        lines += ["@dataclass(frozen=True)", f"class {route['name']}(ResponseHeaders):",
-                  f"    operation_id: ClassVar[str] = {route['id']!r}"]
-        for field, item in route["fields"].items():
-            schema = item["schema"]
-            typ = {"string": "str", "integer": "int", "number": "float", "boolean": "bool"}[schema["type"]]
-            if item["enum_type"]:
-                typ = "models." + item["enum_type"]
-            elif "enum" in schema:
-                typ = "Literal[" + ", ".join(repr(v) for v in schema["enum"]) + "]"
-            lines.append(f"    {field}: {typ} | None = None")
-        if not route["fields"]:
-            lines.append("    pass")
-        lines.append("")
-    lines += ["__all__ = " + repr([route["name"] for route in routes]), ""]
-    lines += [files("server_browser_codegen").joinpath("templates/models/response_headers.mustache").read_text(), "", "_ROUTES: dict[str, Any] = {"]
+def python_source(spec: dict, routes: Sequence[RouteHeaders] | None = None) -> str:
+    routes = metadata(spec) if routes is None else routes
+    declarations = []
+    descriptors = []
     for route in routes:
         fields = []
-        for field, item in route["fields"].items():
-            enum = "models." + item["enum_type"] if item["enum_type"] else "None"
-            fields.append(f"{field!r}: ({item['wire']!r}, {item['schema']!r}, {enum})")
-        lines.append(f"    {route['id']!r}: ({route['name']}, {{{', '.join(fields)}}}, {route['responses']!r}),")
-    return "\n".join(lines + ["}", ""])
+        runtime_fields = []
+        for item in route.fields:
+            typ = {"string": "str", "integer": "int", "number": "float", "boolean": "bool"}[item.kind]
+            if item.enum_type:
+                typ = "models." + item.enum_type
+            elif item.enum is not None:
+                typ = "Literal[" + ", ".join(repr(v) for v in item.enum) + "]"
+            fields.append(render("models/header_field.template", name=item.name, type=typ))
+            enum = "models." + item.enum_type if item.enum_type else "None"
+            runtime_fields.append(render(
+                "models/header_descriptor.template", name=repr(item.name), wire=repr(item.wire),
+                kind=repr(item.kind), enum=repr(item.enum), enum_type=enum, default=repr(item.default),
+            ))
+        declarations.append(render(
+            "models/header_declaration.template", name=route.name,
+            operation_id=repr(route.operation_id), fields="".join(fields),
+        ))
+        descriptors.append(render(
+            "models/route_descriptor.template", operation_id=repr(route.operation_id), name=route.name,
+            fields="".join(runtime_fields), responses=repr(dict(route.responses)),
+        ))
+    return render(
+        "models/header_module.template", declarations="\n".join(declarations),
+        exports=repr([route.name for route in routes]), descriptors="".join(descriptors),
+        runtime=files("server_browser_codegen").joinpath("templates/models/response_headers.mustache").read_text(),
+    )
 
 
-def rust_source(spec: dict) -> str:
-    lines = [files("server_browser_codegen").joinpath("templates/rust/models/response_headers.mustache").read_text()]
-    for route in metadata(spec):
-        for field, item in route["fields"].items():
-            schema = item["schema"]
-            if "enum" in schema and not item["enum_type"]:
-                item["enum_type"] = route["name"] + camel(field)
-                lines += ["#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]", f"pub enum {item['enum_type']} {{"]
-                for index, literal in enumerate(schema["enum"]):
-                    lines += [f"#[serde(rename = {json.dumps(literal)})]", f"Value{index},"]
-                lines.append("}")
-                item["local_enum"] = True
-        lines += ["#[derive(Debug, Clone)]", f"pub struct {route['name']} {{"]
-        for field, item in route["fields"].items():
-            typ = item["enum_type"] or {"string": "String", "integer": "i64", "number": "f64", "boolean": "bool"}[item["schema"]["type"]]
-            if item["enum_type"] and not item.get("local_enum"):
-                typ = "crate::" + typ
-            item["rust_type"] = typ
-            lines.append(f"pub {field}: Option<{typ}>,")
-        lines += ["}", f"impl {route['name']} {{", "pub fn from_headers<F>(status: u16, mut values: F) -> Self where F: FnMut(&str) -> Vec<String> {", "let _ = (&status, &mut values);", "Self {"]
-        for field, item in route["fields"].items():
-            statuses = [s for s, members in route["responses"].items() if field in members]
-            explicit = [s for s in route["responses"] if s != "default"]
+def rust_source(spec: dict, routes: Sequence[RouteHeaders] | None = None) -> str:
+    routes = metadata(spec) if routes is None else routes
+    declarations = []
+    for route in routes:
+        fields = []
+        initializers = []
+        for item in route.fields:
+            if item.enum_type:
+                typ = "crate::" + item.enum_type
+            elif item.enum is not None:
+                typ = route.name + camel(item.name)
+                declarations.append(render(
+                    "rust/models/header_enum.template", name=typ,
+                    variants="".join(render(
+                        "rust/models/header_variant.template", literal=json.dumps(literal), index=str(index),
+                    ) for index, literal in enumerate(item.enum)),
+                ))
+            else:
+                typ = {"string": "String", "integer": "i64", "number": "f64", "boolean": "bool"}[item.kind]
+            fields.append(render("rust/models/header_field.template", name=item.name, type=typ))
+            statuses = [s for s, members in route.responses if item.name in members]
+            explicit = [s for s, _ in route.responses if s != "default"]
             conditions = [f"status == {s}" for s in statuses if s != "default"]
             if "default" in statuses:
                 conditions = [f"status != {s}" for s in explicit if s not in statuses]
                 condition = " && ".join(conditions)
             else:
                 condition = " || ".join(conditions)
-            schema = item["schema"]
             fallback = "None"
-            if "default" in schema:
-                fallback = f"Some({json.dumps(json.dumps(schema['default']))})"
-            parse = f"decode(&values({json.dumps(item['wire'])}), {str(schema['type'] == 'string').lower()}, {fallback})"
-            lines.append(f"{field}: if {condition} {{ {parse} }} else {{ None }}," if condition else f"{field}: {parse},")
-        lines += ["}", "}", "}"]
-    return "\n".join(lines) + "\n"
+            if item.has_default:
+                fallback = f"Some({json.dumps(json.dumps(item.default))})"
+            parse = f"decode(&values({json.dumps(item.wire)}), {str(item.kind == 'string').lower()}, {fallback})"
+            value = f"if {condition} {{ {parse} }} else {{ None }}" if condition else parse
+            initializers.append(render("rust/models/header_initializer.template", name=item.name, value=value))
+        declarations.append(render(
+            "rust/models/header_declaration.template", name=route.name,
+            fields="".join(fields), initializers="".join(initializers),
+        ))
+    return files("server_browser_codegen").joinpath("templates/rust/models/response_headers.mustache").read_text() + "\n" + "\n".join(declarations)

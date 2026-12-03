@@ -3,6 +3,8 @@
 import argparse
 import os
 
+from server_browser_backend.admission_mode import AdmissionMode
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the server-browser backend.")
@@ -20,11 +22,14 @@ def main() -> None:
         help="Canonical public backend URL used as the admission issuer (required unless admission is disabled).",
     )
     args, extra = parser.parse_known_args()
-    if not args.no_playfab_validation and not args.game_join_audience:
+    admission_mode = AdmissionMode.from_flags(
+        no_playfab_validation=args.no_playfab_validation, no_playfab_verify=args.no_playfab_verify,
+    )
+    if admission_mode is not AdmissionMode.DISABLED and not args.game_join_audience:
         parser.error("admission issuance requires --game-join-audience URL")
     # Pass CLI configuration to Uvicorn's worker factories, replacing inherited values.
     os.environ["GAME_JOIN_AUDIENCE"] = args.game_join_audience or ""
-    if not (args.no_playfab_validation or args.no_playfab_verify):
+    if admission_mode is AdmissionMode.VERIFIED:
         from server_browser_backend.main import _configured_verifier_session
 
         try:
@@ -35,11 +40,11 @@ def main() -> None:
                 "Verifier session unavailable. Run server-browser-login using STEAM_SESSION_FILE "
                 "or pass --no-playfab-validation.\n",
             )
-    factory = (
-        "create_unvalidated_app" if args.no_playfab_validation else "create_default_app"
-    )
-    if args.no_playfab_verify:
-        factory = "create_offline_admission_app"
+    factory = {
+        AdmissionMode.VERIFIED: "create_default_app",
+        AdmissionMode.SELF_CLAIMED: "create_offline_admission_app",
+        AdmissionMode.DISABLED: "create_unvalidated_app",
+    }[admission_mode]
     os.execvp(
         "uvicorn",
         [

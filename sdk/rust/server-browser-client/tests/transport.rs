@@ -274,19 +274,19 @@ fn shared_headers_use_explicit_defaults_and_status_applicability() {
     ] {
         let parsed = BeginGameJoinChallengeHeaders::from_headers(200, |wire| {
             if wire == "x-playfab-validation" {
-                raw.iter().map(|s| (*s).into()).collect()
+                raw.clone()
             } else {
                 vec![]
             }
         });
         assert_eq!(parsed.play_fab_validation, Some(PlayFabValidation::Enabled));
     }
-    let success = BeginGameJoinChallengeHeaders::from_headers(200, |_| vec!["disabled".into()]);
+    let success = BeginGameJoinChallengeHeaders::from_headers(200, |_| vec!["disabled"]);
     assert_eq!(
         success.play_fab_validation,
         Some(PlayFabValidation::Disabled)
     );
-    let error = BeginGameJoinChallengeHeaders::from_headers(503, |_| vec!["no-store".into()]);
+    let error = BeginGameJoinChallengeHeaders::from_headers(503, |_| vec!["no-store"]);
     assert!(error.cache_control.is_none());
 }
 

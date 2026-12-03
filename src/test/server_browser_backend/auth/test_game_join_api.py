@@ -69,6 +69,44 @@ def test_offline_admission_without_verifier(monkeypatch, tmp_path):
         assert missing.status_code == 404 and missing.headers["X-PlayFab-Validation"] == "disabled"
 
 
+@pytest.mark.parametrize("factory,kwargs,policy,challenge_status", [
+    ("create_default_app", {}, "enabled", 200),
+    ("create_default_app", {"no_playfab_verify": True}, "disabled", 200),
+    ("create_default_app", {"no_playfab_validation": True}, "disabled", 503),
+    ("create_offline_admission_app", {}, "disabled", 200),
+    ("create_unvalidated_app", {}, "disabled", 503),
+])
+def test_worker_modes_preserve_admission_behavior(
+    monkeypatch, tmp_path, factory, kwargs, policy, challenge_status,
+):
+    import os
+    from server_browser_backend import main
+
+    for key in tuple(os.environ):
+        if key.startswith("GAME_JOIN_VERIFIER_") or key == "STEAM_SESSION_FILE":
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("GAME_JOIN_AUDIENCE", "https://browser.example")
+    monkeypatch.setenv("GAME_JOIN_VERIFIER_SESSION_TICKET", "test-session")
+    with TestClient(getattr(main, factory)(**kwargs), client=("198.51.100.1", 12345)) as client:
+        registered = client.post("/api/v1/servers", json={
+            "ports": {"game": 7777, "a2s": 7778, "ping": 7779},
+            "name": "mode-test", "description": "", "current_map": "test",
+            "player_count": 0, "max_players": 32,
+        })
+        assert registered.is_success
+        challenge = begin(client)
+        assert challenge.status_code == challenge_status
+        assert challenge.headers["X-PlayFab-Validation"] == policy
+
+
+def test_factory_rejects_conflicting_mode_keywords():
+    from server_browser_backend.main import create_default_app
+
+    with pytest.raises(ValueError, match="Conflicting admission modes"):
+        create_default_app(no_playfab_verify=True, no_playfab_validation=True)
+
+
 @pytest.mark.parametrize(
     "method,path",
     [

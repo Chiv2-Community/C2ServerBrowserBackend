@@ -7,6 +7,7 @@ from os import environ
 from pathlib import Path
 
 from server_browser_backend.application import Application
+from server_browser_backend.admission_mode import AdmissionMode
 from server_browser_backend.auth.game_identity import PlayFabIdentityVerifier
 from server_browser_backend.auth.game_join import GameJoinService
 from server_browser_backend.auth.signing import SigningKeys
@@ -87,6 +88,13 @@ def _configured_verifier_session() -> str | ManagedVerifierSession:
 
 
 def create_default_app(*, no_playfab_validation: bool = False, no_playfab_verify: bool = False) -> Application:
+    """Compatibility adapter for existing factory keyword callers."""
+    return _create_app(AdmissionMode.from_flags(
+        no_playfab_validation=no_playfab_validation, no_playfab_verify=no_playfab_verify,
+    ))
+
+
+def _create_app(mode: AdmissionMode) -> Application:
     """Composition root: read configuration and construct one shared service graph."""
     admin_key = environ.get("ADMIN_KEY", secrets.token_urlsafe(128))
     if "ADMIN_KEY" not in environ:
@@ -102,14 +110,12 @@ def create_default_app(*, no_playfab_validation: bool = False, no_playfab_verify
     ban_list = IpList(admin_key, str(config_dir / "ban_list.txt"))
     verified_list = IpList(admin_key, str(config_dir / "verified_list.txt"))
     policy = RequestPolicy(ban_list, verified_list)
-    if no_playfab_validation and no_playfab_verify:
-        raise ValueError("Conflicting admission modes")
-    verifier_session = None if no_playfab_validation or no_playfab_verify else _configured_verifier_session()
-    audience = None if no_playfab_validation else environ.get("GAME_JOIN_AUDIENCE")
+    verifier_session = _configured_verifier_session() if mode is AdmissionMode.VERIFIED else None
+    audience = environ.get("GAME_JOIN_AUDIENCE") if mode is not AdmissionMode.DISABLED else None
     # Admission keys belong to this service process, just like registrations.
     # Never reload an old private key after a restart.
     game_signing = SigningKeys()
-    if bool(verifier_session or no_playfab_verify) != bool(audience):
+    if mode is not AdmissionMode.DISABLED and not audience:
         raise ValueError(
             "Game join validation requires both an independent verifier session and --game-join-audience"
         )
@@ -143,7 +149,7 @@ def create_default_app(*, no_playfab_validation: bool = False, no_playfab_verify
             server_list=server_list, policy=policy, motd_directory=motd_directory
         ),
         debug_mode=debug_mode,
-        playfab_validation=not (no_playfab_validation or no_playfab_verify),
+        playfab_validation=mode is AdmissionMode.VERIFIED,
         trusted_proxies=tuple(
             value.strip()
             for value in environ.get(
@@ -162,9 +168,9 @@ def create_default_app(*, no_playfab_validation: bool = False, no_playfab_verify
 
 
 def create_unvalidated_app() -> Application:
-    return create_default_app(no_playfab_validation=True)
+    return _create_app(AdmissionMode.DISABLED)
 
 
 def create_offline_admission_app() -> Application:
     logger.warning("Offline admission: PlayFab account IDs are self-claimed")
-    return create_default_app(no_playfab_verify=True)
+    return _create_app(AdmissionMode.SELF_CLAIMED)

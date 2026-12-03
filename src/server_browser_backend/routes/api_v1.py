@@ -18,6 +18,7 @@ from server_browser_models.models import (
     GameAdmissionResponse,
     IpListRequest,
     JwksResponse,
+    NoStore,
     RegistrationResponse,
     ServerListResponse,
     ServerRegistrationRequest,
@@ -93,7 +94,7 @@ class BrowserApi(BaseApiV1Api):
             if self.game_signing_keys
             else JwksResponse(keys=[])
         )
-        return ApiResponse(keys, headers=JwksHeaders(cache_control="no-store"))
+        return ApiResponse(keys, headers=JwksHeaders(cache_control=NoStore.NO_MINUS_STORE))
 
     def issue_game_admission(
         self, request: RequestContext, game_admission_request: GameAdmissionRequest
@@ -115,7 +116,7 @@ class BrowserApi(BaseApiV1Api):
             return status("game_join_unavailable", "Game admission unavailable", 503)
         return ApiResponse(
             GameAdmissionResponse(server_id=server, ticket=ticket, expires_at=expires),
-            headers=IssueGameAdmissionHeaders(cache_control="no-store"),
+            headers=IssueGameAdmissionHeaders(cache_control=NoStore.NO_MINUS_STORE),
         )
 
     def begin_game_join_challenge(
@@ -155,7 +156,7 @@ class BrowserApi(BaseApiV1Api):
                 server_id=challenge.server_id,
                 expires_at=challenge.expires_at,
             ),
-            headers=BeginGameJoinChallengeHeaders(cache_control="no-store"),
+            headers=BeginGameJoinChallengeHeaders(cache_control=NoStore.NO_MINUS_STORE),
         )
 
     def before_operation(self, request: RequestContext, operation_id: str) -> None:

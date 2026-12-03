@@ -72,10 +72,10 @@ def test_response_header_uses_referenced_shared_schema():
             }},
         },
     }
-    rust.normalize_response_headers(spec)
-    assert operation["x-response-headers"] == "ChallengeHeaders"
     from server_browser_codegen.headers import metadata
-    assert metadata(spec)[0]["fields"]["policy"]["enum_type"] == "SharedPolicy"
+    rust.normalize_response_headers(spec, metadata(spec))
+    assert operation["x-response-headers"] == "ChallengeHeaders"
+    assert metadata(spec)[0].fields[0].enum_type == "SharedPolicy"
 
 
 def test_generated_header_fallback_uses_nonfirst_schema_default(tmp_path):

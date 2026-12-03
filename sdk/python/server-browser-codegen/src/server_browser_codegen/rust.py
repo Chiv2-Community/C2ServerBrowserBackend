@@ -6,13 +6,14 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterator
+from copy import deepcopy
 from importlib.resources import files
 from pathlib import Path
 
 import yaml
 
 from server_browser_codegen.generation import copy_resources, load_contract, run_generator
+from server_browser_codegen.headers import metadata, normalize_response_headers, operations
 
 
 def resolve_component(spec: dict, value: dict) -> dict:
@@ -20,13 +21,6 @@ def resolve_component(spec: dict, value: dict) -> dict:
         section, name = value["$ref"].split("/")[-2:]
         return spec["components"][section][name]
     return value
-
-
-def operations(spec: dict) -> Iterator[tuple[dict, dict]]:
-    for path in spec["paths"].values():
-        for method, operation in path.items():
-            if method in {"get", "post", "put", "delete", "patch", "head", "options"}:
-                yield path, operation
 
 
 def validate_capabilities(spec: dict) -> None:
@@ -99,15 +93,6 @@ def normalize_text_responses(spec: dict) -> None:
             ]
 
 
-def normalize_response_headers(spec: dict) -> None:
-    """Attach shared route-header type names for the client templates."""
-    from server_browser_codegen.headers import metadata
-
-    names = {route["id"]: route["name"] for route in metadata(spec)}
-    for _, operation in operations(spec):
-        operation["x-response-headers"] = names[operation["operationId"]]
-
-
 def normalize_anyof(schemas: dict) -> None:
     def required_fields(definition: dict) -> set[str]:
         if "$ref" in definition:
@@ -156,11 +141,13 @@ def sync_package(source: Path, target: Path, check: bool) -> None:
 
 
 def generate(root: Path, check: bool = False) -> None:
-    _, spec = load_contract(root)
-    validate_capabilities(spec)
+    _, contract = load_contract(root)
+    validate_capabilities(contract)
+    routes = metadata(contract)
+    spec = deepcopy(contract)
     normalize_anyof(spec["components"]["schemas"])
     normalize_text_responses(spec)
-    normalize_response_headers(spec)
+    normalize_response_headers(spec, routes)
     with tempfile.TemporaryDirectory(prefix="server-browser-rust-") as temporary:
         directory = Path(temporary)
         templates = directory / "templates"
@@ -214,7 +201,7 @@ def generate(root: Path, check: bool = False) -> None:
         shutil.move(str(output / "src/models"), models / "src/models")
         from server_browser_codegen.headers import rust_source
 
-        (models / "src/response_headers.rs").write_text(rust_source(spec))
+        (models / "src/response_headers.rs").write_text(rust_source(contract, routes))
         for name, source in (("models", models), ("client", output)):
             for path in generated_files(source):
                 text = (source / path).read_text()

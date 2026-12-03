@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from server_browser_client.runtime import decode_response
 from server_browser_fastapi.runtime import apply_framework_headers, render_response
-from server_browser_models.models import JwksResponse, PlayFabValidation, PolicyExposure, StatusResponse
+from server_browser_models.models import JwksResponse, NoStore, PlayFabValidation, PolicyExposure, StatusResponse
 from server_browser_models.response_headers import FrameworkResponseHeaders, GetServersHeaders, JwksHeaders
 from server_browser_models.runtime import contract
 from server_browser_server.runtime import ApiResponse
@@ -70,7 +70,7 @@ def test_framework_codec_replaces_all_case_insensitive_duplicates():
 def test_server_renderer_uses_typed_status_specific_headers():
     response = render_response(ApiResponse(
         JwksResponse(keys=[]),
-        headers=JwksHeaders(cache_control="no-store", play_fab_validation=PlayFabValidation.DISABLED),
+        headers=JwksHeaders(cache_control=NoStore.NO_MINUS_STORE, play_fab_validation=PlayFabValidation.DISABLED),
     ), "jwks")
     assert response.headers["Cache-Control"] == "no-store"
     assert response.headers["X-PlayFab-Validation"] == "disabled"
@@ -81,7 +81,7 @@ def test_server_renderer_uses_typed_status_specific_headers():
     assert error.headers["X-PlayFab-Validation"] == "enabled"
     assert "Cache-Control" not in error.headers
     with pytest.raises(ValueError, match="status"):
-        render_response(ApiResponse("failure", status=503, headers=JwksHeaders(cache_control="no-store")))
+        render_response(ApiResponse("failure", status=503, headers=JwksHeaders(cache_control=NoStore.NO_MINUS_STORE)))
     with pytest.raises(ValueError, match="operation"):
         render_response(ApiResponse("failure", headers=GetServersHeaders()), "jwks")
 

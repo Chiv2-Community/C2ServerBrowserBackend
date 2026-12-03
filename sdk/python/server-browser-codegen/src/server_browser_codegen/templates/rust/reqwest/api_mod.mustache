@@ -1,6 +1,14 @@
 //! Shared protocol errors and generated operations.
 use std::fmt;
 
+#[derive(Debug)]
+pub struct ApiResponse<B, H> {
+    pub body: B,
+    pub headers: H,
+    pub raw_headers: reqwest::header::HeaderMap,
+    pub status: reqwest::StatusCode,
+}
+
 #[derive(Debug, Clone)]
 pub struct ResponseContent<T, H = ()> {
     pub status: reqwest::StatusCode,

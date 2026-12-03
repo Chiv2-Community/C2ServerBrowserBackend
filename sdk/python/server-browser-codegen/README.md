@@ -63,6 +63,21 @@ status-specific declarations. Python server responses accept these structures,
 not wire-name mappings. The generated renderer validates operation, status,
 scalar types, enums, and header values before encoding.
 
+Each language resolves immutable header IR once and annotates a separate copy
+of the contract. Header declarations use bundled `.template` files rendered by
+stdlib `string.Template`; transport templates use OpenAPI Generator's Mustache.
+Python runtime descriptors and decoding return types do not use `Any`.
+
+Rust success aliases use `apis::ApiResponse<B, H>` without changing their fields.
+Header decoder callbacks return borrowed `Vec<&str>`; duplicate and invalid
+values remain fail-closed. String/enum decoding uses Serde's string deserializer.
+Numeric/boolean values and schema defaults still use JSON parsing.
+Admission success headers share the `NoStore` enum (`no-store` on the wire).
+
+The standalone Rust header test copies `tests/fixtures/headers/Cargo.toml` and
+`Cargo.lock` into scratch storage and runs `cargo test --locked`. Cold caches
+may fetch the locked dependencies; tests do not resolve a fresh dependency set.
+
 `x-framework-response-headers` declares process-wide metadata for framework
 responses without inventing business routes. Operation responses explicitly
 merge the same declarations. It generates `FrameworkResponseHeaders` and uses

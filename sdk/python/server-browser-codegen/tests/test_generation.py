@@ -68,7 +68,11 @@ def test_templates_are_scoped_to_their_output_package(tmp_path):
     (root / "assets/chiv2-server-browser-api.yaml").write_text(
         (Path(__file__).resolve().parents[4] / "assets/chiv2-server-browser-api.yaml").read_text()
     )
-    config_path = generation.prepare_config(root, tmp_path / "staged")
+    _, spec = generation.load_contract(root)
+    from server_browser_codegen.headers import metadata
+    original = json.dumps(spec, sort_keys=True)
+    config_path = generation.prepare_config(spec, tmp_path / "staged", metadata(spec))
+    assert json.dumps(spec, sort_keys=True) == original
     config = yaml.safe_load(config_path.read_text())
     templates = Path(config["templateDir"])
     assert config["inputSpec"] == str(tmp_path / "staged/schema.yaml")

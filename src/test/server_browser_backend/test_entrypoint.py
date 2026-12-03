@@ -118,6 +118,16 @@ def test_audience_environment_does_not_replace_required_flag(mode):
     assert result.returncode == 2
 
 
+def test_admission_flags_remain_mutually_exclusive():
+    result = subprocess.run(
+        [sys.executable, "-m", "server_browser_backend",
+         "--no-playfab-validation", "--no-playfab-verify"],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 2
+    assert "not allowed with argument" in result.stderr
+
+
 def test_disabled_admission_needs_no_audience(tmp_path):
     executable = tmp_path / "uvicorn"
     executable.write_text('#!/bin/sh\nprintf "%s" "$GAME_JOIN_AUDIENCE"\n')

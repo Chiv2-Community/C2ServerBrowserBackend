@@ -2,12 +2,13 @@ def encode(headers: ResponseHeaders, status: int, operation_id: str | None = Non
     """Validate typed server metadata and encode only status-declared fields."""
     if not isinstance(headers, ResponseHeaders):
         raise ValueError("Response headers require a generated typed structure")
-    cls, fields, responses = _ROUTES[headers.operation_id]
-    if type(headers) is not cls or (operation_id is not None and headers.operation_id != operation_id):
+    route = _ROUTES[headers.operation_id]
+    if type(headers) is not route.cls or (operation_id is not None and headers.operation_id != operation_id):
         raise ValueError("Response headers do not match the operation")
-    applicable = responses.get(str(status), responses.get("default", []))
+    applicable = route.responses.get(str(status), route.responses.get("default", ()))
     result = {}
-    for field, (wire, schema, enum_type) in fields.items():
+    for field, descriptor in route.fields.items():
+        wire, enum_type = descriptor.wire, descriptor.enum_type
         value = getattr(headers, field)
         if value is None:
             continue
@@ -17,18 +18,18 @@ def encode(headers: ResponseHeaders, status: int, operation_id: str | None = Non
             raise ValueError(f"Response header {wire} requires {enum_type.__name__}")
         if isinstance(value, Enum):
             value = value.value
-        if schema["type"] == "string":
+        if descriptor.kind == "string":
             valid = isinstance(value, str)
-        elif schema["type"] == "integer":
+        elif descriptor.kind == "integer":
             valid = type(value) is int and -(2**63) <= value < 2**63
-        elif schema["type"] == "boolean":
+        elif descriptor.kind == "boolean":
             valid = type(value) is bool
         else:
             try:
                 valid = type(value) in (int, float) and math.isfinite(value)
             except OverflowError:
                 valid = False
-        if not valid or ("enum" in schema and value not in schema["enum"]):
+        if not valid or (descriptor.enum is not None and value not in descriptor.enum):
             raise ValueError(f"Invalid response header {wire}")
         text = value if isinstance(value, str) else json.dumps(value)
         if any(ord(char) < 32 or ord(char) == 127 for char in text):
@@ -38,35 +39,35 @@ def encode(headers: ResponseHeaders, status: int, operation_id: str | None = Non
     return result
 
 
-def decode(operation_id: str, status: int, values: Callable[[str], list[str]]) -> Any:
-    cls, fields, responses = _ROUTES[operation_id]
-    applicable = responses.get(str(status), responses.get("default", []))
-    result = {}
+def decode(operation_id: str, status: int, values: Callable[[str], list[str]]) -> ResponseHeaders:
+    route = _ROUTES[operation_id]
+    applicable = route.responses.get(str(status), route.responses.get("default", ()))
+    result: dict[str, object] = {}
     for field in applicable:
-        wire, schema, enum_type = fields[field]
-        raw = values(wire)
-        value = schema.get("default")
+        descriptor = route.fields[field]
+        raw = values(descriptor.wire)
+        value: object = descriptor.default
         if len(raw) == 1:
             text = raw[0]
-            parsed: Any
+            parsed: object
             try:
-                if schema["type"] == "string":
+                if descriptor.kind == "string":
                     parsed = text
-                elif schema["type"] == "boolean":
+                elif descriptor.kind == "boolean":
                     parsed = {"true": True, "false": False}[text]
-                elif schema["type"] == "integer":
+                elif descriptor.kind == "integer":
                     parsed = json.loads(text)
                     if type(parsed) is not int or not -(2**63) <= parsed < 2**63:
                         raise ValueError("Invalid int64 header")
                 else:
                     parsed = json.loads(text)
-                    if type(parsed) not in (int, float) or not math.isfinite(parsed):
+                    if type(parsed) not in (int, float) or not math.isfinite(cast(int | float, parsed)):
                         raise ValueError("Invalid number header")
-                if "enum" not in schema or parsed in schema["enum"]:
+                if descriptor.enum is None or parsed in descriptor.enum:
                     value = parsed
             except (ValueError, KeyError, OverflowError):
                 pass
-        if value is not None and enum_type is not None:
-            value = enum_type(value)
+        if value is not None and descriptor.enum_type is not None:
+            value = descriptor.enum_type(value)
         result[field] = value
-    return cls(**result)
+    return cast(Callable[..., ResponseHeaders], route.cls)(**result)

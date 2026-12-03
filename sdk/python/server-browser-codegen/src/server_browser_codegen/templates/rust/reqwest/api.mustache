@@ -9,13 +9,7 @@ use super::{Error, configuration, ContentType};
 
 {{#operations}}
 {{#operation}}
-#[derive(Debug)]
-pub struct {{operationIdCamelCase}}Response {
-    pub body: {{#returnType}}{{{.}}}{{/returnType}}{{^returnType}}(){{/returnType}},
-    pub headers: models::{{vendorExtensions.x-response-headers}},
-    pub raw_headers: reqwest::header::HeaderMap,
-    pub status: reqwest::StatusCode,
-}
+pub type {{operationIdCamelCase}}Response = super::ApiResponse<{{#returnType}}{{{.}}}{{/returnType}}{{^returnType}}(){{/returnType}}, models::{{vendorExtensions.x-response-headers}}>;
 /// Typed HTTP errors from [`{{operationId}}`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]

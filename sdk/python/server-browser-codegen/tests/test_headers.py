@@ -1,6 +1,10 @@
 """Route metadata is independent of response bodies and enum ordering."""
 import sys
 import subprocess
+import shutil
+from dataclasses import FrozenInstanceError
+from copy import deepcopy
+from pathlib import Path
 from types import ModuleType
 
 import httpx
@@ -25,6 +29,7 @@ def varied_spec():
                     "X-Ratio": {"schema": {"type": "number"}},
                     "ETag": {"schema": {"type": "string"}},
                     "Cache-Control": {"schema": {"type": "string"}},
+                    "X-Mode": {"schema": {"type": "string", "enum": ["off", "on"], "default": "on"}},
                 }},
             }}},
         },
@@ -83,6 +88,36 @@ def test_varied_routes_statuses_and_aliases(monkeypatch):
     assert "status != 200 && status != 204 && status != 400" in rust
 
 
+def test_header_ir_is_immutable_and_rendering_preserves_contract():
+    spec = varied_spec()
+    original = deepcopy(spec)
+    routes = metadata(spec)
+    with pytest.raises(FrozenInstanceError):
+        routes[0].name = "Changed"
+    with pytest.raises(FrozenInstanceError):
+        routes[0].fields[0].wire = "changed"
+    assert python_source(spec, routes) == python_source(spec)
+    assert rust_source(spec, routes) == rust_source(spec)
+    assert spec == original
+    assert routes == metadata(spec)
+    assert "pub enum TwoHeadersMode" in rust_source(spec, routes)
+
+
+def test_admission_routes_share_no_store_enum():
+    from server_browser_models.models import NoStore
+    from server_browser_models.response_headers import (
+        BeginGameJoinChallengeHeaders, IssueGameAdmissionHeaders, JwksHeaders, decode, encode,
+    )
+    for cls in (BeginGameJoinChallengeHeaders, IssueGameAdmissionHeaders, JwksHeaders):
+        headers = cls(cache_control=NoStore.NO_MINUS_STORE)
+        assert encode(headers, 200)["cache-control"] == "no-store"
+        decoded = decode(cls.operation_id, 200, httpx.Headers({"Cache-Control": "no-store"}).get_list)
+        assert decoded.cache_control is NoStore.NO_MINUS_STORE
+        assert decode(cls.operation_id, 503, lambda _: ["no-store"]).cache_control is None
+        for raw in (["no-store", "no-store"], ["no-store, no-store"]):
+            assert decode(cls.operation_id, 200, lambda _: raw).cache_control is None
+
+
 def test_server_encoder_uses_shared_alias_and_status_metadata(monkeypatch):
     module = ModuleType("server_browser_models.test_server_headers")
     monkeypatch.setitem(sys.modules, module.__name__, module)
@@ -115,10 +150,9 @@ def test_server_encoder_uses_shared_alias_and_status_metadata(monkeypatch):
 
 
 def test_rust_varied_headers_compile_and_decode(tmp_path):
-    (tmp_path / "Cargo.toml").write_text(
-        '[package]\nname = "header-fixture"\nversion = "0.0.0"\nedition = "2021"\n'
-        '[dependencies]\nserde = { version = "1", features = ["derive"] }\nserde_json = "1"\n'
-    )
+    fixture = Path(__file__).parent / "fixtures/headers"
+    for name in ("Cargo.toml", "Cargo.lock"):
+        shutil.copyfile(fixture / name, tmp_path / name)
     (tmp_path / "src").mkdir()
     (tmp_path / "src/response_headers.rs").write_text(rust_source(varied_spec()))
     (tmp_path / "src/lib.rs").write_text('''
@@ -145,6 +179,7 @@ fn status_and_types() {
     let other = TwoHeaders::from_headers(201, |wire| vec![if wire == "x-ratio" { "1.5" } else { "abc" }.into()]);
     assert_eq!(other.ratio, Some(1.5));
     assert_eq!(other.etag.as_deref(), Some("abc"));
+    assert_eq!(other.mode, Some(TwoHeadersMode::Value1));
     let opaque = TwoHeaders::from_headers(201, |wire| vec![match wire {
         "etag" => "\\"abc,def\\"",
         "cache-control" => "public, max-age=60",
@@ -164,7 +199,7 @@ fn status_and_types() {
 }
 ''')
     subprocess.run(
-        ["cargo", "test", "--manifest-path", str(tmp_path / "Cargo.toml")],
+        ["cargo", "test", "--locked", "--manifest-path", str(tmp_path / "Cargo.toml")],
         check=True, timeout=120,
     )
 

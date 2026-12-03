@@ -24,8 +24,8 @@ fn exposure_and_framework_metadata_use_shared_typed_headers() {
     use server_browser_models::{FrameworkResponseHeaders, GetServersHeaders, PolicyExposure};
     for status in [200, 400, 404, 405, 500] {
         let values = |name: &str| match name {
-            "x-playfab-validation" => vec!["disabled".into()],
-            "access-control-expose-headers" => vec!["X-PlayFab-Validation".into()],
+            "x-playfab-validation" => vec!["disabled"],
+            "access-control-expose-headers" => vec!["X-PlayFab-Validation"],
             _ => vec![],
         };
         let route = GetServersHeaders::from_headers(status, values);
@@ -42,7 +42,7 @@ fn exposure_and_framework_metadata_use_shared_typed_headers() {
         );
     }
     let repeated = GetServersHeaders::from_headers(200, |_| {
-        vec!["X-PlayFab-Validation".into(), "X-PlayFab-Validation".into()]
+        vec!["X-PlayFab-Validation", "X-PlayFab-Validation"]
     });
     assert_eq!(repeated.access_control_expose_headers, None);
     assert_eq!(

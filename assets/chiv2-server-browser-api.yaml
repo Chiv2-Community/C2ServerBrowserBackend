@@ -32,10 +32,7 @@ paths:
           headers:
             <<: *FrameworkResponseHeaders
             Cache-Control:
-              description: Key publication must not be retained by intermediary caches.
-              schema:
-                type: string
-                enum: [no-store]
+              $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
@@ -64,9 +61,7 @@ paths:
           headers:
             <<: *FrameworkResponseHeaders
             Cache-Control:
-              schema:
-                type: string
-                enum: [no-store]
+              $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
@@ -94,9 +89,7 @@ paths:
           headers:
             <<: *FrameworkResponseHeaders
             Cache-Control:
-              schema:
-                type: string
-                enum: [no-store]
+              $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
@@ -678,6 +671,10 @@ paths:
                 $ref: '#/components/schemas/PlayfabMatchmakeResponse'
 components:
   headers:
+    NoStore:
+      description: Admission metadata must not be retained by caches.
+      schema:
+        $ref: '#/components/schemas/NoStore'
     PolicyExposure:
       description: Browser clients may read the account-control policy header.
       schema:
@@ -687,6 +684,9 @@ components:
       schema:
         $ref: '#/components/schemas/PlayFabValidation'
   schemas:
+    NoStore:
+      type: string
+      enum: [no-store]
     PolicyExposure:
       type: string
       enum: [X-PlayFab-Validation]
