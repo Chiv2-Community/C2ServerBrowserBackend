@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 from openapi_spec_validator import validate
-from server_browser_codegen.headers import RouteHeaders, metadata, normalize_response_headers, operations
+from server_browser_codegen.headers import RouteHeaders, metadata, normalize_response_headers, operations, python_source
 
 PACKAGES = ("models", "server", "fastapi", "client")
 BUILD_RESOURCES = {Path("contract.json"), Path("openapi.yaml")}
@@ -92,7 +92,7 @@ def prepare_config(spec: dict, directory: Path, routes: Sequence[RouteHeaders]) 
     return path
 
 
-def prepare_packages(output: Path, spec: dict, contract_text: str, routes: Sequence[RouteHeaders] | None = None) -> None:
+def prepare_packages(output: Path, spec: dict, contract_text: str, routes: Sequence[RouteHeaders]) -> None:
     """Partition generator output into the four SDK packages and normalize sources."""
     generated = output / "src/server_browser_models"
     # Keep the contract/bindings, not the generator's example application.
@@ -108,9 +108,7 @@ def prepare_packages(output: Path, spec: dict, contract_text: str, routes: Seque
         json.dumps(spec, indent=2, sort_keys=True) + "\n"
     )
     (generated / "openapi.yaml").write_text(contract_text)
-    from server_browser_codegen.headers import python_source
-
-    (generated / "response_headers.py").write_text(python_source(spec, routes))
+    (generated / "response_headers.py").write_text(python_source(routes))
     server = output / "src/server_browser_server"
     adapter = output / "src/server_browser_fastapi"
     for source in (generated / "apis").glob("*.py"):

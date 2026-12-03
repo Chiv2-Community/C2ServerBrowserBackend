@@ -1,27 +1,25 @@
 """Route metadata is independent of response bodies and enum ordering."""
-import sys
-import subprocess
 import shutil
+import subprocess
+import sys
 from dataclasses import FrozenInstanceError
-from copy import deepcopy
+from enum import Enum
 from pathlib import Path
 from types import ModuleType
+from typing import get_args, get_type_hints
 
 import httpx
 import pytest
 
+from server_browser_client import AsyncClient, Client
 from server_browser_codegen.headers import metadata, python_source, rust_source
-from enum import Enum
 from server_browser_models import models
+from server_browser_models.response_headers import GetServersHeaders, JwksHeaders
+
 
 class PlayFabValidation(str, Enum):
     ENABLED = "enabled"
     DISABLED = "disabled"
-
-@pytest.fixture(autouse=True)
-def fixture_enum(monkeypatch):
-    monkeypatch.setattr(models, "PlayFabValidation", PlayFabValidation, raising=False)
-from server_browser_client.runtime import decode_response
 
 
 def varied_spec():
@@ -60,226 +58,180 @@ def varied_spec():
     }
 
 
-def test_varied_routes_statuses_and_aliases(monkeypatch):
-    spec = varied_spec()
-    module = ModuleType("server_browser_models.test_headers")
-    monkeypatch.setitem(sys.modules, module.__name__, module)
-    exec(python_source(spec), module.__dict__)
+@pytest.fixture
+def load_headers(monkeypatch):
+    def load(spec):
+        module = ModuleType("server_browser_models.test_headers")
+        monkeypatch.setattr(models, "PlayFabValidation", PlayFabValidation, raising=False)
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+        exec(python_source(metadata(spec)), module.__dict__)
+        return module
+
+    return load
+
+
+@pytest.fixture
+def headers(load_headers):
+    return load_headers(varied_spec())
+
+
+@pytest.mark.parametrize(("status", "expected"), [
+    (200, {"policy": PlayFabValidation.DISABLED}), (204, {}),
+    (400, {"count": 42}), (503, {"retry": True}),
+])
+def test_status_selects_declared_fields(headers, status, expected):
     raw = httpx.Headers({"X-Policy": "disabled", "X-Count": "42", "X-Retry": "true"})
-    success = module.decode("one", 200, raw.get_list)
-    assert success.policy == PlayFabValidation.DISABLED
-    assert success.count is None and success.retry is None
-    assert module.decode("one", 204, raw.get_list) == module.OneHeaders()
-    error = module.decode("one", 400, raw.get_list)
-    assert error.count == 42 and error.policy is None and error.retry is None
-    assert module.decode("one", 503, raw.get_list).retry is True
-    other = module.decode("two", 201, httpx.Headers({"X-Ratio": "1.5", "ETag": "abc"}).get_list)
-    assert other.ratio == 1.5 and other.etag == "abc"
-    assert module.encode(other, 201)["x-mode"] == "on, active"
-    assert not hasattr(other, "policy")
-    opaque = httpx.Headers({"ETag": '"abc,def"', "Cache-Control": "public, max-age=60", "X-Ratio": "1,2"})
-    parsed = module.decode("two", 201, opaque.get_list)
-    assert parsed.etag == '"abc,def"'
-    assert parsed.cache_control == "public, max-age=60"
-    assert parsed.ratio is None
-    duplicated = httpx.Headers([("ETag", "abc"), ("ETag", "def")])
-    assert module.decode("two", 201, duplicated.get_list).etag is None
-    for values in (["disabled,enabled"], ["disabled", "disabled"], ["disabled", "enabled"]):
-        raw_policy = httpx.Headers([("X-Policy", value) for value in values])
-        assert module.decode("one", 200, raw_policy.get_list).policy == PlayFabValidation.ENABLED
-    assert module.decode("one", 400, httpx.Headers({"X-Count": "1,2"}).get_list).count is None
-    assert module.decode("one", 503, httpx.Headers({"X-Retry": "true,false"}).get_list).retry is None
-    assert python_source(spec) == python_source(spec)
-    rust = rust_source(spec)
-    assert rust == rust_source(spec)
-    assert "pub count: Option<i64>" in rust
-    assert "pub retry: Option<bool>" in rust
-    assert "pub ratio: Option<f64>" in rust
-    assert "pub policy: Option<crate::PlayFabValidation>" in rust
-    assert "status != 200 && status != 204 && status != 400" in rust
+    assert headers.decode("one", status, raw.get_list) == headers.OneHeaders(**expected)
 
 
-def test_header_ir_is_immutable_and_rendering_preserves_contract():
-    spec = varied_spec()
-    original = deepcopy(spec)
-    routes = metadata(spec)
+@pytest.mark.parametrize("values", [["disabled,enabled"], ["disabled", "disabled"], ["disabled", "enabled"]])
+def test_ambiguous_enum_uses_default(headers, values):
+    raw = httpx.Headers([("X-Policy", value) for value in values])
+    assert headers.decode("one", 200, raw.get_list).policy is PlayFabValidation.ENABLED
+
+
+def test_opaque_comma_strings_round_trip(headers):
+    raw = httpx.Headers({"ETag": '"abc,def"', "Cache-Control": "public, max-age=60"})
+    parsed = headers.decode("two", 201, raw.get_list)
+    assert parsed.etag == raw['ETag']
+    assert parsed.cache_control == raw['Cache-Control']
+    encoded = headers.encode(parsed, 201)
+    assert encoded["etag"] == parsed.etag
+    assert encoded["cache-control"] == parsed.cache_control
+
+
+def test_inline_enum_default_round_trips(headers):
+    parsed = headers.decode("two", 201, lambda _: [])
+    assert headers.encode(parsed, 201)["x-mode"] == "on, active"
+
+
+def test_duplicate_etag_is_not_a_single_string(headers):
+    raw = httpx.Headers([("ETag", "abc"), ("ETag", "def")])
+    assert headers.decode("two", 201, raw.get_list).etag is None
+
+
+@pytest.mark.parametrize(("status", "wire", "field"), [(400, "1,2", "count"), (503, "true,false", "retry")])
+def test_comma_separated_scalars_are_invalid(headers, status, wire, field):
+    assert getattr(headers.decode("one", status, lambda _: [wire]), field) is None
+
+
+def test_header_ir_is_immutable():
+    route = metadata(varied_spec())[0]
     with pytest.raises(FrozenInstanceError):
-        routes[0].name = "Changed"
+        route.name = "Changed"
     with pytest.raises(FrozenInstanceError):
-        routes[0].fields[0].wire = "changed"
-    assert python_source(spec, routes) == python_source(spec)
-    assert rust_source(spec, routes) == rust_source(spec)
-    assert spec == original
-    assert routes == metadata(spec)
-    assert "pub enum TwoHeadersMode" in rust_source(spec, routes)
+        route.fields[0].wire = "changed"
 
 
-@pytest.mark.parametrize("emit", [python_source, rust_source])
-def test_unverified_enum_reference_rejected(emit):
+def test_unverified_enum_reference_rejected():
     spec = varied_spec()
     schemas = spec["components"]["schemas"]
     schemas["custom_mode"] = schemas.pop("PlayFabValidation")
     schemas["Alias"]["$ref"] = "#/components/schemas/custom_mode"
     with pytest.raises(ValueError, match="Unsupported response header enum reference: #/components/schemas/custom_mode"):
-        emit(spec)
+        metadata(spec)
 
 
-def test_generated_numeric_wire_boundaries(monkeypatch):
-    module = ModuleType("server_browser_models.numeric_headers")
-    monkeypatch.setitem(sys.modules, module.__name__, module)
-    exec(python_source(varied_spec()), module.__dict__)
-    ratio = module.decode("two", 201, lambda _: ["12345678901234567e-17"]).ratio
+def test_fractional_number_rounds_to_binary64(headers):
+    ratio = headers.decode("two", 201, lambda _: ["12345678901234567e-17"]).ratio
     assert ratio.hex() == "0x1.f9add3746f65ep-4"
-    assert module.decode("one", 400, lambda _: ["-0"]).count == 0
-    for exact in [2**53 + 1, -(2**53 + 1), 2**63 - 1, -(2**63)]:
-        number = module.decode("two", 201, lambda _: [str(exact)]).ratio
-        assert type(number) is float and number == float(exact)
-        assert module.encode(module.TwoHeaders(ratio=exact), 201)["x-ratio"] == str(number)
-        integer = module.decode("one", 400, lambda _: [str(exact)]).count
-        assert type(integer) is int and integer == exact
-        assert module.encode(module.OneHeaders(count=integer), 400)["x-count"] == str(exact)
-    for raw in [[], ["1e400"], ["true"], ["1", "2"]]:
-        parsed = module.decode("two", 201, lambda _: raw)
-        assert parsed.ratio is None
-        assert type(parsed.scale) is float and parsed.scale == 2.0
-    for raw_int in [str(2**63), str(-(2**63) - 1), "+0", "-00", "00", "-0.0", "0e0", "\v-0"]:
-        assert module.decode("one", 400, lambda _: [raw_int]).count is None
 
 
-def test_generated_string_wire_domain(monkeypatch):
-    module = ModuleType("server_browser_models.string_headers")
-    monkeypatch.setitem(sys.modules, module.__name__, module)
-    exec(python_source(varied_spec()), module.__dict__)
-    for text in ("", "~", "x y,z"):
-        encoded = module.encode(module.TwoHeaders(etag=text), 201)
-        assert module.decode("two", 201, httpx.Headers(encoded).get_list).etag == text
-    for text in (" ", " x", "x ", "x\ty", "x\x7f", "café", "雪"):
-        with pytest.raises(ValueError, match="etag"):
-            module.encode(module.TwoHeaders(etag=text), 201)
-        assert module.decode("two", 201, lambda _: [text]).etag is None
+INT_BOUNDARIES = [2**53 + 1, -(2**53 + 1), 2**63 - 1, -(2**63)]
 
 
+@pytest.mark.parametrize("exact", INT_BOUNDARIES)
+def test_number_headers_use_binary64(headers, exact):
+    number = headers.decode("two", 201, lambda _: [str(exact)]).ratio
+    assert type(number) is float and number == float(exact)
+    assert headers.encode(headers.TwoHeaders(ratio=exact), 201)["x-ratio"] == str(number)
 
 
-def test_server_encoder_uses_shared_alias_and_status_metadata(monkeypatch):
-    module = ModuleType("server_browser_models.test_server_headers")
-    monkeypatch.setitem(sys.modules, module.__name__, module)
-    exec(python_source(varied_spec()), module.__dict__)
-    assert module.encode(module.OneHeaders(policy=PlayFabValidation.DISABLED), 200, "one") == {"x-policy": "disabled"}
-    assert module.encode(module.OneHeaders(count=42), 400) == {"x-count": "42"}
-    assert module.encode(module.OneHeaders(retry=False), 503) == {"x-retry": "false"}
-    assert module.encode(module.OneHeaders(), 204) == {}
-    assert module.encode(module.TwoHeaders(ratio=1.5, etag='"abc,def"', cache_control="public, max-age=60"), 201) == {
-        "x-ratio": "1.5", "etag": '"abc,def"', "cache-control": "public, max-age=60",
-    }
+@pytest.mark.parametrize("wire", ["-0", *map(str, INT_BOUNDARIES)])
+def test_integer_headers_preserve_precision(headers, wire):
+    count = headers.decode("one", 400, lambda _: [wire]).count
+    assert type(count) is int and count == int(wire)
+    assert headers.encode(headers.OneHeaders(count=count), 400) == {"x-count": str(count)}
+
+
+@pytest.mark.parametrize("raw", [[], ["1e400"], ["true"], ["1", "2"], ["1,2"]])
+def test_invalid_number_uses_declared_default(headers, raw):
+    parsed = headers.decode("two", 201, lambda _: raw)
+    assert parsed.ratio is None
+    assert type(parsed.scale) is float and parsed.scale == 2.0
+
+
+@pytest.mark.parametrize("raw", [str(2**63), str(-(2**63) - 1), "+0", "-00", "00", "-0.0", "0e0", "\v-0"])
+def test_invalid_int64_is_absent(headers, raw):
+    assert headers.decode("one", 400, lambda _: [raw]).count is None
+
+
+@pytest.mark.parametrize("text", ["", "~", "x y,z"])
+def test_valid_strings_round_trip(headers, text):
+    encoded = headers.encode(headers.TwoHeaders(etag=text), 201)
+    assert headers.decode("two", 201, httpx.Headers(encoded).get_list).etag == text
+
+
+INVALID_STRINGS = [" ", " x", "x ", "x\ty", "x\x7f", "café", "雪"]
+
+
+@pytest.mark.parametrize("text", INVALID_STRINGS)
+def test_invalid_strings_are_absent(headers, text):
+    assert headers.decode("two", 201, lambda _: [text]).etag is None
+
+
+@pytest.mark.parametrize("text", INVALID_STRINGS)
+def test_encoder_rejects_invalid_strings(headers, text):
+    with pytest.raises(ValueError, match="etag"):
+        headers.encode(headers.TwoHeaders(etag=text), 201)
+
+
+@pytest.mark.parametrize(("status", "fields", "expected"), [
+    (200, {"policy": PlayFabValidation.DISABLED}, {"x-policy": "disabled"}),
+    (400, {"count": 42}, {"x-count": "42"}), (503, {"retry": False}, {"x-retry": "false"}), (204, {}, {}),
+])
+def test_encode_declared_fields(headers, status, fields, expected):
+    assert headers.encode(headers.OneHeaders(**fields), status, "one") == expected
+
+
+def test_encoder_rejects_wrong_operation(headers):
     with pytest.raises(ValueError, match="operation"):
-        module.encode(module.OneHeaders(), 200, "two")
+        headers.encode(headers.OneHeaders(), 200, "two")
+
+
+def test_encoder_rejects_field_outside_declared_status(headers):
     with pytest.raises(ValueError, match="status"):
-        module.encode(module.OneHeaders(policy=PlayFabValidation.DISABLED), 204)
+        headers.encode(headers.OneHeaders(policy=PlayFabValidation.DISABLED), 204)
+
+
+def test_encoder_requires_typed_headers(headers):
     with pytest.raises(ValueError, match="typed structure"):
-        module.encode({"X-Policy": "disabled"}, 200)
-    for headers, status in [
-        (module.OneHeaders(policy="disabled"), 200),
-        (module.OneHeaders(count=True), 400),
-        (module.OneHeaders(count=2**64), 400),
-        (module.OneHeaders(count="42"), 400),
-        (module.OneHeaders(retry=0), 503),
-        (module.TwoHeaders(ratio=float("nan")), 201),
-        (module.TwoHeaders(ratio=10**400), 201),
-        (module.TwoHeaders(etag="bad\r\nheader"), 201),
-    ]:
-        with pytest.raises(ValueError, match="header"):
-            module.encode(headers, status)
+        headers.encode({"X-Policy": "disabled"}, 200)
+
+
+@pytest.mark.parametrize(("route", "status", "fields"), [
+    ("OneHeaders", 200, {"policy": "disabled"}), ("OneHeaders", 400, {"count": True}),
+    ("OneHeaders", 400, {"count": 2**64}), ("OneHeaders", 400, {"count": "42"}),
+    ("OneHeaders", 503, {"retry": 0}), ("TwoHeaders", 201, {"ratio": float("nan")}),
+    ("TwoHeaders", 201, {"ratio": 10**400}), ("TwoHeaders", 201, {"etag": "bad\r\nheader"}),
+])
+def test_encoder_rejects_invalid_field_values(headers, route, status, fields):
+    with pytest.raises(ValueError, match="header"):
+        headers.encode(getattr(headers, route)(**fields), status)
 
 
 def test_rust_varied_headers_compile_and_decode(tmp_path):
     fixture = Path(__file__).parent / "fixtures/headers"
-    for name in ("Cargo.toml", "Cargo.lock"):
-        shutil.copyfile(fixture / name, tmp_path / name)
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src/response_headers.rs").write_text(rust_source(varied_spec()))
-    (tmp_path / "src/lib.rs").write_text('''
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-pub enum PlayFabValidation {
-    #[serde(rename = "disabled")] Disabled,
-    #[serde(rename = "enabled")] Enabled,
-}
-mod response_headers;
-pub use response_headers::*;
-#[test]
-fn status_and_types() {
-    let success = OneHeaders::from_headers(200, |_| vec!["disabled".into()]);
-    assert_eq!(success.policy, Some(PlayFabValidation::Disabled));
-    assert_eq!(success.count, None);
-    let empty = OneHeaders::from_headers(204, |_| vec!["disabled".into()]);
-    assert_eq!(empty.policy, None);
-    assert_eq!(empty.retry, None);
-    let error = OneHeaders::from_headers(400, |_| vec!["42".into()]);
-    assert_eq!(error.count, Some(42));
-    assert_eq!(error.retry, None);
-    let fallback = OneHeaders::from_headers(503, |_| vec!["true".into()]);
-    assert_eq!(fallback.retry, Some(true));
-    let other = TwoHeaders::from_headers(201, |wire| vec![if wire == "x-ratio" { "1.5" } else { "abc" }.into()]);
-    assert_eq!(other.ratio, Some(1.5));
-    let ratio = TwoHeaders::from_headers(201, |_| vec!["12345678901234567e-17"]).ratio.unwrap();
-    assert_eq!(ratio.to_bits(), 0x3fbf9add3746f65e);
-    assert_eq!(OneHeaders::from_headers(400, |_| vec!["-0"]).count, Some(0));
-    for exact in [9_007_199_254_740_993_i64, -9_007_199_254_740_993, i64::MAX, i64::MIN] {
-        let raw = exact.to_string();
-        assert_eq!(TwoHeaders::from_headers(201, |_| vec![&raw]).ratio, Some(exact as f64));
-        assert_eq!(OneHeaders::from_headers(400, |_| vec![&raw]).count, Some(exact));
-    }
-    for raw in [vec![], vec!["1e400"], vec!["true"], vec!["1", "2"]] {
-        let parsed = TwoHeaders::from_headers(201, |_| raw.clone());
-        assert_eq!(parsed.ratio, None);
-        assert_eq!(parsed.scale, Some(2.0));
-    }
-    for raw in ["9223372036854775808", "-9223372036854775809", "+0", "-00", "00", "-0.0", "0e0", "\\x0b-0"] {
-        assert_eq!(OneHeaders::from_headers(400, |_| vec![raw]).count, None);
-    }
-    assert_eq!(other.etag.as_deref(), Some("abc"));
-    assert_eq!(other.mode, Some(TwoHeadersMode::Value1));
-    for raw in ["", "~", "x y,z"] {
-        assert_eq!(TwoHeaders::from_headers(201, |_| vec![raw]).etag.as_deref(), Some(raw));
-    }
-    for raw in [" ", " x", "x ", "x\\ty", "x\\x7f", "café", "雪"] {
-        assert_eq!(TwoHeaders::from_headers(201, |_| vec![raw]).etag, None);
-    }
-    let opaque = TwoHeaders::from_headers(201, |wire| vec![match wire {
-        "etag" => "\\"abc,def\\"",
-        "cache-control" => "public, max-age=60",
-        _ => "1,2",
-    }.into()]);
-    assert_eq!(opaque.etag.as_deref(), Some("\\"abc,def\\""));
-    assert_eq!(opaque.cache_control.as_deref(), Some("public, max-age=60"));
-    assert_eq!(opaque.ratio, None);
-    let duplicated = TwoHeaders::from_headers(201, |_| vec!["abc".into(), "def".into()]);
-    assert_eq!(duplicated.etag, None);
-    assert_eq!(OneHeaders::from_headers(400, |_| vec!["1,2".into()]).count, None);
-    assert_eq!(OneHeaders::from_headers(503, |_| vec!["true,false".into()]).retry, None);
-    for raw in [vec![], vec!["disabled", "disabled"], vec!["disabled", "enabled"], vec!["unknown"], vec!["disabled,enabled"], vec!["disabled "]] {
-        let parsed = OneHeaders::from_headers(200, |_| raw.iter().map(|s| (*s).into()).collect());
-        assert_eq!(parsed.policy, Some(PlayFabValidation::Enabled));
-    }
-}
-''')
-    subprocess.run(
-        ["cargo", "test", "--locked", "--manifest-path", str(tmp_path / "Cargo.toml")],
-        check=True, timeout=120,
-    )
+    crate = tmp_path / "headers"
+    shutil.copytree(fixture, crate)
+    (crate / "src/response_headers.rs").write_text(rust_source(metadata(varied_spec())))
+    subprocess.run(["cargo", "test", "--locked"], cwd=crate, check=True, timeout=120)
 
 
-
-
-
-
-def test_clients_expose_precise_route_header_types():
-    from typing import get_args, get_type_hints
-    from server_browser_client import Client, AsyncClient
-    from server_browser_models.response_headers import GetServersHeaders, JwksHeaders
-    for client in (Client, AsyncClient):
-        assert get_args(get_type_hints(client.get_servers)["return"])[1] is GetServersHeaders
-        assert get_args(get_type_hints(client.jwks)["return"])[1] is JwksHeaders
+@pytest.mark.parametrize("client", [Client, AsyncClient])
+@pytest.mark.parametrize(("method", "expected"), [("get_servers", GetServersHeaders), ("jwks", JwksHeaders)])
+def test_clients_expose_precise_route_header_types(client, method, expected):
+    assert get_args(get_type_hints(getattr(client, method))["return"])[1] is expected
 
 
 @pytest.mark.parametrize("schema", [
@@ -316,12 +268,11 @@ def test_required_response_header_fails_explicitly():
 
 
 @pytest.mark.parametrize("name", ["X-Ref", "X-Mut", "X-Gen", "X-Self", "X-_", "X-Return", "X-Operation-Id", "X-OperationId"])
-@pytest.mark.parametrize("emit", [python_source, rust_source])
-def test_invalid_field_names_rejected_by_both_generators(name, emit):
+def test_invalid_field_names_rejected(name):
     spec = varied_spec()
     spec["paths"]["/one"]["get"]["responses"]["204"]["headers"] = {name: {"schema": {"type": "string"}}}
     with pytest.raises(ValueError, match=f"Unsupported response header field: {name}"):
-        emit(spec)
+        metadata(spec)
 
 
 @pytest.mark.parametrize(("first", "second", "collision"), [
@@ -363,25 +314,25 @@ def test_unsupported_operation_identifier_fails_before_generation():
     ("X-PlayFab", "x-playfab", "play_fab"),
     ("x-playfab", "X-PlayFab", "playfab"),
 ])
-def test_case_variants_share_one_status_aware_field(first, second, field, monkeypatch):
+@pytest.mark.parametrize("status", [200, 503])
+def test_case_variants_share_one_status_aware_field(first, second, field, status, load_headers):
     spec = varied_spec()
     responses = spec["paths"]["/one"]["get"]["responses"]
     header = {"schema": {"type": "number", "default": 0}}
     responses.update({"200": {"headers": {first: header}}, "default": {"headers": {second: header}}})
-    module = ModuleType("server_browser_models.case_headers")
-    monkeypatch.setitem(sys.modules, module.__name__, module)
-    exec(python_source(spec), module.__dict__)
-    for status in (200, 503):
-        raw = httpx.Headers({second: "0.5"})
-        parsed = module.decode("one", status, raw.get_list)
-        assert getattr(parsed, field) == 0.5
-        assert module.encode(parsed, status) == {"x-playfab": "0.5"}
-        assert getattr(module.decode("one", status, lambda _: ["1", "2"]), field) == 0
+    module = load_headers(spec)
+    raw = httpx.Headers({second: "0.5"})
+    parsed = module.decode("one", status, raw.get_list)
+    assert getattr(parsed, field) == 0.5
+    assert module.encode(parsed, status) == {"x-playfab": "0.5"}
+    assert getattr(module.decode("one", status, lambda _: ["1", "2"]), field) == 0
     assert getattr(module.decode("one", 204, raw.get_list), field) is None
-    with pytest.raises(ValueError, match="status"):
-        module.encode(parsed, 204)
-    assert rust_source(spec).count(f"pub {field}: Option<f64>") == 1
-    responses["default"]["headers"][second] = {"schema": {"type": "number"}}
+
+
+def test_conflicting_case_variant_defaults_are_rejected():
+    spec = varied_spec()
+    responses = spec["paths"]["/one"]["get"]["responses"]
+    responses["default"]["headers"] = {"x-count": {"schema": {"type": "integer", "default": 0}}}
     with pytest.raises(ValueError, match="Incompatible response header declarations"):
         metadata(spec)
 

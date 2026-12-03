@@ -1,17 +1,13 @@
 """Verify drift detection without editing real generated sources."""
 
 import json
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
 from server_browser_codegen import generation
-
-
+from server_browser_codegen.headers import metadata
 
 
 def test_generated_drift_check_detects_missing_extra_and_edited_files(tmp_path):
@@ -68,19 +64,9 @@ def test_generated_drift_check_ignores_bytecode_but_compares_nested_sources(tmp_
 
 
 def test_templates_are_scoped_to_their_output_package(tmp_path):
-    root = tmp_path / "repository with spaces"
-    (root / "assets").mkdir(parents=True)
-    (root / "assets/chiv2-server-browser-api.yaml").write_text(
-        (Path(__file__).resolve().parents[4] / "assets/chiv2-server-browser-api.yaml").read_text()
-    )
-    _, spec = generation.load_contract(root)
-    from server_browser_codegen.headers import metadata
-    original = json.dumps(spec, sort_keys=True)
-    config_path = generation.prepare_config(spec, tmp_path / "staged", metadata(spec))
-    assert json.dumps(spec, sort_keys=True) == original
+    config_path = generation.prepare_config({}, tmp_path, ())
     config = yaml.safe_load(config_path.read_text())
     templates = Path(config["templateDir"])
-    assert config["inputSpec"] == str(tmp_path / "staged/schema.yaml")
     assert {path.name for path in templates.iterdir() if path.is_dir()} == set(generation.PACKAGES)
     for name, declaration in config["files"].items():
         owner = name.split("/", 1)[0]
@@ -90,6 +76,16 @@ def test_templates_are_scoped_to_their_output_package(tmp_path):
         )
     for alias, source in generation.ENTRYPOINTS.items():
         assert (templates / alias).read_bytes() == (templates / source).read_bytes()
+
+
+def test_prepare_config_annotates_only_the_staged_schema(tmp_path):
+    operation = {"operationId": "example", "responses": {}}
+    spec = {"paths": {"/example": {"get": operation}}}
+    config = generation.prepare_config(spec, tmp_path / "with spaces", metadata(spec))
+    schema = Path(yaml.safe_load(config.read_text())["inputSpec"])
+    staged = yaml.safe_load(schema.read_text())["paths"]["/example"]["get"]
+    assert staged == {**operation, "x-response-headers": "ExampleHeaders"}
+    assert "x-response-headers" not in operation
 
 
 def test_cli_reports_a_missing_repository_contract(tmp_path, capsys):
@@ -130,7 +126,7 @@ def generator_output(tmp_path):
 
 def test_prepare_packages_partitions_and_normalizes_generator_output(generator_output):
     generation.prepare_packages(
-        generator_output, {"openapi": "3.0.3"}, "openapi: 3.0.3\n"
+        generator_output, {"openapi": "3.0.3"}, "openapi: 3.0.3\n", ()
     )
     source = generator_output / "src"
     models = source / "server_browser_models"
@@ -155,4 +151,4 @@ def test_prepare_packages_partitions_and_normalizes_generator_output(generator_o
 def test_prepare_packages_rejects_invalid_generated_python(generator_output):
     (generator_output / "src/server_browser_client/client.py").write_text("def broken(")
     with pytest.raises(SyntaxError):
-        generation.prepare_packages(generator_output, {}, "{}")
+        generation.prepare_packages(generator_output, {}, "{}", ())

@@ -6,14 +6,13 @@ import re
 import shutil
 import subprocess
 import tempfile
-from copy import deepcopy
 from importlib.resources import files
 from pathlib import Path
 
 import yaml
 
 from server_browser_codegen.generation import copy_resources, load_contract, run_generator
-from server_browser_codegen.headers import metadata, normalize_response_headers, operations
+from server_browser_codegen.headers import metadata, normalize_response_headers, operations, rust_source
 
 
 def resolve_component(spec: dict, value: dict) -> dict:
@@ -141,10 +140,9 @@ def sync_package(source: Path, target: Path, check: bool) -> None:
 
 
 def generate(root: Path, check: bool = False) -> None:
-    _, contract = load_contract(root)
-    validate_capabilities(contract)
-    routes = metadata(contract)
-    spec = deepcopy(contract)
+    _, spec = load_contract(root)
+    validate_capabilities(spec)
+    routes = metadata(spec)
     normalize_anyof(spec["components"]["schemas"])
     normalize_text_responses(spec)
     normalize_response_headers(spec, routes)
@@ -199,9 +197,7 @@ def generate(root: Path, check: bool = False) -> None:
         )
         models = output / "models-package"
         shutil.move(str(output / "src/models"), models / "src/models")
-        from server_browser_codegen.headers import rust_source
-
-        (models / "src/response_headers.rs").write_text(rust_source(contract, routes))
+        (models / "src/response_headers.rs").write_text(rust_source(routes))
         for name, source in (("models", models), ("client", output)):
             for path in generated_files(source):
                 text = (source / path).read_text()
