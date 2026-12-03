@@ -118,4 +118,6 @@ Use `Registration::new_with_admissions` to bind admission to accepted SDK lease
 state. Every registration fetches JWKS before publishing trust. The `run` driver
 also refreshes keys periodically and pauses admission on failure, shutdown, or
 cancellation. No response-observing transport adapter is required.
-See `docs/offline-game-admission.md` for configuration and runtime limitations.
+See the [authentication scheme](../../../docs/unchained-authentication.md) for
+ticket and host requirements, and [server setup](../../../docs/server-setup.md)
+for verifier configuration.

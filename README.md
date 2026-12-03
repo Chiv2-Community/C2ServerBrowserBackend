@@ -8,13 +8,9 @@ their generation and release artifacts; consumers pin SDK versions or commits.
 
 ## Running the server 
 
-Choose an admission mode:
-
-| `--admission-mode` | What the backend does | Verifier session | `--game-join-audience URL` |
-| --- | --- | --- | --- |
-| `verified` (default) | Verifies PlayFab account control before signing a join ticket. | Required | Required |
-| `self-signed` | Signs a self-claimed account ID for [isolated tests](docs/offline-game-admission.md#isolated-tests-without-playfab). | Not needed | Required |
-| `disabled` | Runs the server browser without issuing join tickets. | Not needed | Not needed |
+Follow [Server setup](docs/server-setup.md) to choose an admission mode, provision
+the verifier, and start the backend. The [authentication scheme](docs/unchained-authentication.md)
+explains what a join ticket proves and how hosts verify it.
 
 **Migrating:** Replace `--no-playfab-verify` with `--admission-mode self-signed`
 and `--no-playfab-validation` with `--admission-mode disabled`. For either signing
@@ -23,7 +19,7 @@ exporting `GAME_JOIN_AUDIENCE`.
 
 ### Docker
 
-For the default verified mode, [configure a verifier session](docs/verifier-sessions.md).
+For the default verified mode, [provision the verifier in Docker](docs/server-setup.md#containers).
 Replace `https://browser.example` below with your backend URL.
 
 ```
@@ -71,22 +67,6 @@ With `ADMIN_KEY` set, run the browser without admissions using
 Other container arguments are passed to Uvicorn. Gunicorn and its
 `GUNICORN_*` settings are no longer used; migrate deployment settings above.
 There is no equivalent of Gunicorn's worker request timeout or thread setting.
-
-### Validated player identity (development)
-
-Signed PlayFab account-control admission is enabled by default. This is not
-merge/deployment approval.
-See the [authentication sequence](docs/unchained-authentication.md) for the shared
-Steam/Epic flow and authoritative PlayFab identity boundary.
-See [offline admission](docs/offline-game-admission.md) for signing/verifier
-configuration and [automatic verifier sessions](docs/verifier-sessions.md) for
-Steam-backed acquisition and renewal. EOS validation, account pins and game account/ticket databases
-have been removed. Hosts handle JWT replay locally.
-Admission signing keys are generated in memory at every backend start. Hosts
-fetch fresh JWKS on registration/re-registration; no game signing keyring needs
-provisioning.
-Resolve the [identity privacy checklist](docs/player-identity-privacy.md) before
-public deployment; no built-in retention/export/erasure workflow is provided.
 
 ### Logs
 

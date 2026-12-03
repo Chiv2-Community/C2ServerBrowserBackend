@@ -1,4 +1,18 @@
-# Verifier sessions
+# Server setup
+
+Choose how the backend handles game joins:
+
+| `--admission-mode` | What the backend issues | Verifier session | `--game-join-audience URL` |
+| --- | --- | --- | --- |
+| `verified` (default) | Signed ticket after PlayFab account-control verification | Required | Required |
+| `self-signed` | Signed ticket for a self-claimed ID; isolated tests only | Not needed | Required |
+| `disabled` | No join tickets; server listings remain available | Not needed | Not needed |
+
+For `verified`, provision the verifier below. For the other modes, skip to
+[starting the backend](#start-the-backend). See the [authentication scheme](unchained-authentication.md)
+for the client and host protocol.
+
+## Verifier account
 
 Only `--admission-mode verified` (the default) requires the backend to have its
 own PlayFab verifier session. Joining players
@@ -8,7 +22,7 @@ Chivalry 2's PlayFab title; bootstrap never creates or links accounts.
 The verifier Steam account must **own Chivalry 2 and have launched it at least
 once** before provisioning a verifier session.
 
-## Terminal QR login
+### Terminal QR login
 
 Choose a credential file and run the interactive login command:
 
@@ -45,7 +59,8 @@ build contexts; custom paths must also be kept out of build contexts.
 
 ## Start the backend
 
-Use the same file and configure the backend's public audience:
+For verified admission, use the same file and substitute your canonical public
+backend URL (no trailing slash):
 
 ```sh
 export STEAM_SESSION_FILE="$PWD/config/verifier-session.json"
@@ -73,8 +88,14 @@ To run only the server browser without PlayFab-backed game admission:
 ./run.sh --admission-mode disabled
 ```
 
-This explicitly disables game admission. It does not issue admission proofs for
-unverified players. Other command-line arguments are forwarded to Uvicorn.
+For a local test that needs signed tickets without PlayFab:
+
+```sh
+./run.sh --admission-mode self-signed --game-join-audience http://127.0.0.1:8080
+```
+
+Use the same issuer URL on the test client and host. Never configure public
+hosts to trust this issuer. Other command-line arguments are forwarded to Uvicorn.
 
 ## Containers
 
@@ -89,8 +110,8 @@ docker run --rm -it \
   ghcr.io/chiv2-community/c2serverbrowserbackend:latest
 ```
 
-Start the server with that volume, `STEAM_SESSION_FILE` and
-`--game-join-audience https://browser.example` after the image name.
+Then follow the [Docker server launch example](../README.md#docker) with the same
+volume and `STEAM_SESSION_FILE`. Pass `--game-join-audience` after the image name.
 Do not mount only the file: atomic replacement and renewal require a writable
 directory. No Steam desktop client or native Steamworks library is needed for
 QR/headless mode.
@@ -108,8 +129,7 @@ Existing alternatives remain available, but must not be combined with an explici
   `GAME_JOIN_VERIFIER_PLAYFAB_ID`: legacy private raw-token file.
 
 Managed alternatives acquire a session during startup; acquisition failure stops
-startup in verified mode. For admission tests without credentials, use
-[self-signed mode](offline-game-admission.md#isolated-tests-without-playfab).
+startup in verified mode.
 
 The audited steamio fork is pinned in `pyproject.toml` and `uv.lock`. PlayFab
 ticket adaptation remains in the backend; library serialization is unchanged.

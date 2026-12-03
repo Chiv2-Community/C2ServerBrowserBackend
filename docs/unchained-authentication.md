@@ -5,9 +5,16 @@ Steam and Epic clients. The authoritative player identity is the PlayFab account
 whose control the backend verifies.
 Storefront login remains game-managed; it is not an additional admission proof.
 
-In [self-signed mode](offline-game-admission.md#isolated-tests-without-playfab),
+In `self-signed` mode,
 the backend still signs the ticket, but its `sub` is a self-claimed account ID.
 Use a separate issuer for isolated tests. In `disabled` mode the backend issues no tickets.
+For mode selection, verifier provisioning, renewal and account switching, see
+[Server setup](server-setup.md).
+
+The Rust SDK skips player credentials and public proof I/O only for a single
+literal `X-PlayFab-Validation: disabled` on **that join's successful challenge
+response**. A missing, unknown, combined or repeated value retains verification.
+Self-signed tickets still require a bound, single-use challenge and all host checks.
 
 ## Registration and joining
 
@@ -63,11 +70,12 @@ may remain. The commitment is challenge-bound, not a reusable login credential.
 
 ## Claims and trust
 
-- `sub`: canonical verified PlayFab ID.
+- `alg=RS256`, `typ=unchained-game-join+jwt`. Hosts verify the signature locally using cached JWKS.
+- `sub`: canonical PlayFab ID, verified in default mode and self-claimed in isolated tests.
 - `iss`: exact configured backend URL.
 - `aud`: `urn:unchained:server:<registration UUID>`.
 - `purpose`: `unchained.game-join`; `version`: `2`.
-- `iat`, `nbf`, `exp`: at most 60 seconds; `jti`: random UUID.
+- `iat=nbf`; `exp` is at most 60 seconds after issuance; `jti` is a random UUID.
 - Network/platform IDs remain native networking metadata, not authorization keys.
   Assigning PlayFab identity does not replace the network ID.
 - Account control does not establish game ownership.
@@ -86,7 +94,22 @@ may remain. The commitment is challenge-bound, not a reusable login credential.
   Hosts re-register and fetch JWKS again before admitting players. Periodic key
   refresh does not clear replay state.
 
-See [offline admission](offline-game-admission.md) for provisioning and deployment.
+## Migration and privacy
+
+Upgrade clients, backend and hosts together. Version-1 admissions and the old
+`/api/v1/game-join-challenges`, `/api/v1/game-admissions`, and
+`/api/v1/game-join-jwks.json` routes are no longer supported. Hosts consume
+tickets locally rather than calling a redemption endpoint. `EOS_CONNECT_*`,
+`GAME_ACCOUNT_*`, and `GAME_JOIN_TICKET_DATABASE` settings are unused.
+
+Player account pins, HMAC keys and ticket databases are no longer needed.
+Old files and backups are not migrated or deleted automatically; retire them
+under the deployment's retention policy. Never log proof secrets, session
+tickets, request bodies or JWTs. Before deployment, document the purpose,
+lawful basis, access controls, retention and applicable erasure procedures for
+PlayFab IDs, IP addresses and logs. Review provider terms and protect signing
+keys and verifier credentials.
+
 The plugin implementation is reviewed in
 [UnchainedPlugin#56](https://github.com/Chiv2-Community/UnchainedPlugin/pull/56);
 host-local bans are separate in
