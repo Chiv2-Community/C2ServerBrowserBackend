@@ -91,7 +91,6 @@ def test_generated_header_fallback_uses_nonfirst_schema_default(tmp_path):
     api = (tmp_path / "sdk/rust/server-browser-client/src/apis/api_v1_api.rs").read_text()
     headers = (tmp_path / "sdk/rust/server-browser-models/src/response_headers.rs").read_text()
     assert 'Some("\\"enabled\\"")' in headers
-    assert 'raw.len() == 1' in headers
     assert "models::PlayFabValidation::default()" not in api
     assert "pub enum PlayFabValidation" not in api
 

@@ -78,6 +78,9 @@ RUST_RESERVED = frozenset("""
     unsized use virtual where while yield
 """.split())
 
+# Empty or printable ASCII, without HTTP field-line padding.
+HEADER_TEXT = r"(?:[!-~](?:[ -~]*[!-~])?)?"
+
 
 def field_name(wire: str) -> str:
     stem = wire[2:] if wire.lower().startswith("x-") else wire
@@ -108,10 +111,8 @@ def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
         raise ValueError("Only string response header enums are supported")
     if "enum" in schema and not schema["enum"]:
         raise ValueError("Response header enums must not be empty")
-    # Rust's HTTP HeaderValue::to_str only exposes visible ASCII; the Python
-    # encoder also excludes control characters. Keep declared text portable.
     for literal in (*schema.get("enum", ()), schema.get("default")):
-        if isinstance(literal, str) and not re.fullmatch(r"[ -~]*", literal):
+        if isinstance(literal, str) and not re.fullmatch(HEADER_TEXT, literal):
             raise ValueError(f"Unsupported response header text literal: {wire}")
     if "default" in schema:
         default = schema["default"]
@@ -232,6 +233,7 @@ def python_source(spec: dict, routes: Sequence[RouteHeaders] | None = None) -> s
     return render(
         "models/header_module.template", declarations="\n".join(declarations),
         exports=repr([route.name for route in routes]), descriptors="".join(descriptors),
+        text_pattern=repr(HEADER_TEXT),
         runtime=files("server_browser_codegen").joinpath("templates/models/response_headers.mustache").read_text(),
     )
 
@@ -267,7 +269,7 @@ def rust_source(spec: dict, routes: Sequence[RouteHeaders] | None = None) -> str
             fallback = "None"
             if item.has_default:
                 fallback = f"Some({json.dumps(json.dumps(item.default))})"
-            parse = f"decode(&values({json.dumps(item.wire)}), {str(item.kind == 'string').lower()}, {fallback})"
+            parse = f"decode(&values({json.dumps(item.wire)}), {json.dumps(item.kind)}, {fallback})"
             value = f"if {condition} {{ {parse} }} else {{ None }}" if condition else parse
             initializers.append(render("rust/models/header_initializer.template", name=item.name, value=value))
         declarations.append(render(

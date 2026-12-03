@@ -1,14 +1,18 @@
 //! Generated HTTP metadata; not JSON body models.
 fn decode<T: serde::de::DeserializeOwned>(
     raw: &[&str],
-    string: bool,
+    kind: &str,
     default: Option<&str>,
 ) -> Option<T> {
-    let parsed = if raw.len() == 1 {
-        if string {
-            T::deserialize(serde::de::value::StrDeserializer::<serde::de::value::Error>::new(raw[0])).ok()
-        } else {
-            serde_json::from_str(raw[0]).ok()
+    let parsed = if let &[text] = raw {
+        match kind {
+            "string" if text.starts_with(' ') || text.ends_with(' ')
+                || !text.bytes().all(|b| (0x20..=0x7e).contains(&b)) => None,
+            "string" => T::deserialize(serde::de::value::StrDeserializer::<serde::de::value::Error>::new(text)).ok(),
+            // serde_json classifies -0 as floating point. Normalize only the
+            // integer token, allowing the same surrounding whitespace as JSON.
+            "integer" if text.trim_matches([' ', '\t', '\r', '\n']) == "-0" => serde_json::from_str("0").ok(),
+            _ => serde_json::from_str(text).ok(),
         }
     } else {
         None

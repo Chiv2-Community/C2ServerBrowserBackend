@@ -4,8 +4,11 @@ from dataclasses import dataclass
 from enum import Enum
 import json
 import math
+import re
 from typing import Callable, ClassVar, Literal, cast
 from . import models as _models
+
+_HEADER_TEXT = re.compile($text_pattern)
 
 
 class ResponseHeaders:

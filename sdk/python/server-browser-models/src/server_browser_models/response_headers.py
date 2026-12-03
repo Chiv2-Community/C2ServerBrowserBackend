@@ -4,8 +4,11 @@ from dataclasses import dataclass
 from enum import Enum
 import json
 import math
+import re
 from typing import Callable, ClassVar, Literal, cast
 from . import models as _models
+
+_HEADER_TEXT = re.compile('(?:[!-~](?:[ -~]*[!-~])?)?')
 
 
 class ResponseHeaders:
@@ -195,7 +198,7 @@ def encode(headers: ResponseHeaders, status: int, operation_id: str | None = Non
         if isinstance(value, Enum):
             value = value.value
         if descriptor.kind == "string":
-            valid = isinstance(value, str)
+            valid = isinstance(value, str) and _HEADER_TEXT.fullmatch(value) is not None
         elif descriptor.kind == "integer":
             valid = type(value) is int and -(2**63) <= value < 2**63
         elif descriptor.kind == "boolean":
@@ -210,11 +213,7 @@ def encode(headers: ResponseHeaders, status: int, operation_id: str | None = Non
                 valid = False
         if not valid or (descriptor.enum is not None and value not in descriptor.enum):
             raise ValueError(f"Invalid response header {wire}")
-        text = value if isinstance(value, str) else json.dumps(value)
-        if any(ord(char) < 32 or ord(char) == 127 for char in text):
-            raise ValueError(f"Invalid response header {wire}")
-        text.encode("latin-1")
-        result[wire] = text
+        result[wire] = value if isinstance(value, str) else json.dumps(value)
     return result
 
 
@@ -231,6 +230,8 @@ def decode(operation_id: str, status: int, values: Callable[[str], list[str]]) -
             parsed: object
             try:
                 if descriptor.kind == "string":
+                    if not _HEADER_TEXT.fullmatch(text):
+                        raise ValueError("Invalid string header")
                     parsed = text
                 elif descriptor.kind == "boolean":
                     parsed = {"true": True, "false": False}[text]

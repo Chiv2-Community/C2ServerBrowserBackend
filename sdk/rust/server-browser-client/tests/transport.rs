@@ -156,30 +156,31 @@ async fn injected_client_preserves_explicit_redirect_policy() {
 }
 
 #[tokio::test]
-async fn invalid_policy_occurrence_falls_back_and_preserves_raw_duplicates() {
-    let server = TestServer::new(
-        404,
-        "X-PlayFab-Validation: disabled\r\nX-PlayFab-Validation: é\r\n".into(),
-        "{}".into(),
-    )
-    .await;
-    let Err(Error::ResponseError(response)) =
-        api_v1_api::heartbeat(&server.configuration(), "key", "id").await
-    else {
-        panic!("expected HTTP error");
-    };
-    assert_eq!(
-        response.headers.play_fab_validation,
-        Some(server_browser_models::PlayFabValidation::Enabled)
-    );
-    let raw: Vec<_> = response
-        .raw_headers
-        .get_all("x-playfab-validation")
-        .iter()
-        .map(reqwest::header::HeaderValue::as_bytes)
-        .collect();
-    assert_eq!(raw, [b"disabled".as_slice(), "é".as_bytes()]);
-    server.worker.await.unwrap();
+async fn invalid_policy_falls_back_and_preserves_raw_values() {
+    for values in [vec!["disabled", "é"], vec!["é"], vec!["dis\tabled"]] {
+        let headers = format!(
+            "X-PlayFab-Validation: {}\r\n",
+            values.join("\r\nX-PlayFab-Validation: ")
+        );
+        let server = TestServer::new(404, headers, "{}".into()).await;
+        let Err(Error::ResponseError(response)) =
+            api_v1_api::heartbeat(&server.configuration(), "key", "id").await
+        else {
+            panic!("expected HTTP error");
+        };
+        assert_eq!(
+            response.headers.play_fab_validation,
+            Some(server_browser_models::PlayFabValidation::Enabled)
+        );
+        let raw: Vec<_> = response
+            .raw_headers
+            .get_all("x-playfab-validation")
+            .iter()
+            .map(reqwest::header::HeaderValue::as_bytes)
+            .collect();
+        assert_eq!(raw, values.iter().map(|v| v.as_bytes()).collect::<Vec<_>>());
+        server.worker.await.unwrap();
+    }
 }
 
 #[tokio::test]

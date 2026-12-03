@@ -1,17 +1,28 @@
 //! Generated HTTP metadata; not JSON body models.
 fn decode<T: serde::de::DeserializeOwned>(
     raw: &[&str],
-    string: bool,
+    kind: &str,
     default: Option<&str>,
 ) -> Option<T> {
-    let parsed = if raw.len() == 1 {
-        if string {
-            T::deserialize(
-                serde::de::value::StrDeserializer::<serde::de::value::Error>::new(raw[0]),
+    let parsed = if let &[text] = raw {
+        match kind {
+            "string"
+                if text.starts_with(' ')
+                    || text.ends_with(' ')
+                    || !text.bytes().all(|b| (0x20..=0x7e).contains(&b)) =>
+            {
+                None
+            }
+            "string" => T::deserialize(
+                serde::de::value::StrDeserializer::<serde::de::value::Error>::new(text),
             )
-            .ok()
-        } else {
-            serde_json::from_str(raw[0]).ok()
+            .ok(),
+            // serde_json classifies -0 as floating point. Normalize only the
+            // integer token, allowing the same surrounding whitespace as JSON.
+            "integer" if text.trim_matches([' ', '\t', '\r', '\n']) == "-0" => {
+                serde_json::from_str("0").ok()
+            }
+            _ => serde_json::from_str(text).ok(),
         }
     } else {
         None
@@ -32,14 +43,18 @@ impl JwksHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
             cache_control: if status == 200 {
-                decode(&values("cache-control"), true, None)
+                decode(&values("cache-control"), "string", None)
             } else {
                 None
             },
@@ -60,14 +75,18 @@ impl IssueGameAdmissionHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
             cache_control: if status == 200 {
-                decode(&values("cache-control"), true, None)
+                decode(&values("cache-control"), "string", None)
             } else {
                 None
             },
@@ -88,14 +107,18 @@ impl BeginGameJoinChallengeHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
             cache_control: if status == 200 {
-                decode(&values("cache-control"), true, None)
+                decode(&values("cache-control"), "string", None)
             } else {
                 None
             },
@@ -115,10 +138,14 @@ impl SendSwaggerHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -137,10 +164,14 @@ impl GetServersHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -159,10 +190,14 @@ impl RegisterHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -181,10 +216,14 @@ impl UpdateHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -203,10 +242,14 @@ impl DeleteServerHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -225,10 +268,14 @@ impl HeartbeatHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -247,10 +294,14 @@ impl CheckBannedHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -269,10 +320,14 @@ impl GetBanListHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -291,10 +346,14 @@ impl AddToBanListHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -313,10 +372,14 @@ impl RemoveFromBanListHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -335,10 +398,14 @@ impl GetVerifiedListHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -357,10 +424,14 @@ impl AddToVerifiedListHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -379,10 +450,14 @@ impl RemoveFromVerifiedListHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -401,10 +476,14 @@ impl TbioGetServersHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -423,10 +502,14 @@ impl GetMotdHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -445,10 +528,14 @@ impl PlayfabClientMatchmakeHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }
@@ -467,10 +554,14 @@ impl FrameworkResponseHeaders {
     {
         let _ = (&status, &mut values);
         Self {
-            play_fab_validation: decode(&values("x-playfab-validation"), true, Some("\"enabled\"")),
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
             access_control_expose_headers: decode(
                 &values("access-control-expose-headers"),
-                true,
+                "string",
                 None,
             ),
         }

@@ -119,6 +119,9 @@ def test_generated_numeric_wire_boundaries(monkeypatch):
     module = ModuleType("server_browser_models.numeric_headers")
     monkeypatch.setitem(sys.modules, module.__name__, module)
     exec(python_source(varied_spec()), module.__dict__)
+    ratio = module.decode("two", 201, lambda _: ["12345678901234567e-17"]).ratio
+    assert ratio.hex() == "0x1.f9add3746f65ep-4"
+    assert module.decode("one", 400, lambda _: ["-0"]).count == 0
     for exact in [2**53 + 1, -(2**53 + 1), 2**63 - 1, -(2**63)]:
         number = module.decode("two", 201, lambda _: [str(exact)]).ratio
         assert type(number) is float and number == float(exact)
@@ -130,8 +133,21 @@ def test_generated_numeric_wire_boundaries(monkeypatch):
         parsed = module.decode("two", 201, lambda _: raw)
         assert parsed.ratio is None
         assert type(parsed.scale) is float and parsed.scale == 2.0
-    for raw_int in [str(2**63), str(-(2**63) - 1)]:
+    for raw_int in [str(2**63), str(-(2**63) - 1), "+0", "-00", "00", "-0.0", "0e0", "\v-0"]:
         assert module.decode("one", 400, lambda _: [raw_int]).count is None
+
+
+def test_generated_string_wire_domain(monkeypatch):
+    module = ModuleType("server_browser_models.string_headers")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    exec(python_source(varied_spec()), module.__dict__)
+    for text in ("", "~", "x y,z"):
+        encoded = module.encode(module.TwoHeaders(etag=text), 201)
+        assert module.decode("two", 201, httpx.Headers(encoded).get_list).etag == text
+    for text in (" ", " x", "x ", "x\ty", "x\x7f", "café", "雪"):
+        with pytest.raises(ValueError, match="etag"):
+            module.encode(module.TwoHeaders(etag=text), 201)
+        assert module.decode("two", 201, lambda _: [text]).etag is None
 
 
 def test_admission_routes_share_no_store_enum():
@@ -209,6 +225,9 @@ fn status_and_types() {
     assert_eq!(fallback.retry, Some(true));
     let other = TwoHeaders::from_headers(201, |wire| vec![if wire == "x-ratio" { "1.5" } else { "abc" }.into()]);
     assert_eq!(other.ratio, Some(1.5));
+    let ratio = TwoHeaders::from_headers(201, |_| vec!["12345678901234567e-17"]).ratio.unwrap();
+    assert_eq!(ratio.to_bits(), 0x3fbf9add3746f65e);
+    assert_eq!(OneHeaders::from_headers(400, |_| vec!["-0"]).count, Some(0));
     for exact in [9_007_199_254_740_993_i64, -9_007_199_254_740_993, i64::MAX, i64::MIN] {
         let raw = exact.to_string();
         assert_eq!(TwoHeaders::from_headers(201, |_| vec![&raw]).ratio, Some(exact as f64));
@@ -219,11 +238,17 @@ fn status_and_types() {
         assert_eq!(parsed.ratio, None);
         assert_eq!(parsed.scale, Some(2.0));
     }
-    for raw in ["9223372036854775808", "-9223372036854775809"] {
+    for raw in ["9223372036854775808", "-9223372036854775809", "+0", "-00", "00", "-0.0", "0e0", "\\x0b-0"] {
         assert_eq!(OneHeaders::from_headers(400, |_| vec![raw]).count, None);
     }
     assert_eq!(other.etag.as_deref(), Some("abc"));
     assert_eq!(other.mode, Some(TwoHeadersMode::Value1));
+    for raw in ["", "~", "x y,z"] {
+        assert_eq!(TwoHeaders::from_headers(201, |_| vec![raw]).etag.as_deref(), Some(raw));
+    }
+    for raw in [" ", " x", "x ", "x\\ty", "x\\x7f", "café", "雪"] {
+        assert_eq!(TwoHeaders::from_headers(201, |_| vec![raw]).etag, None);
+    }
     let opaque = TwoHeaders::from_headers(201, |wire| vec![match wire {
         "etag" => "\\"abc,def\\"",
         "cache-control" => "public, max-age=60",
@@ -236,7 +261,7 @@ fn status_and_types() {
     assert_eq!(duplicated.etag, None);
     assert_eq!(OneHeaders::from_headers(400, |_| vec!["1,2".into()]).count, None);
     assert_eq!(OneHeaders::from_headers(503, |_| vec!["true,false".into()]).retry, None);
-    for raw in [vec![], vec!["disabled", "disabled"], vec!["disabled", "enabled"], vec!["unknown"], vec!["disabled,enabled"]] {
+    for raw in [vec![], vec!["disabled", "disabled"], vec!["disabled", "enabled"], vec!["unknown"], vec!["disabled,enabled"], vec!["disabled "]] {
         let parsed = OneHeaders::from_headers(200, |_| raw.iter().map(|s| (*s).into()).collect());
         assert_eq!(parsed.policy, Some(PlayFabValidation::Enabled));
     }
@@ -252,6 +277,7 @@ fn status_and_types() {
     [], [("X-PlayFab-Validation", "enabled")],
     [("X-PlayFab-Validation", "unknown")],
     [("X-PlayFab-Validation", "Disabled")],
+    [("X-PlayFab-Validation", "disabled ")],
     [("X-PlayFab-Validation", "disabled,enabled")],
     [("X-PlayFab-Validation", "disabled"), ("X-PlayFab-Validation", "disabled")],
     [("X-PlayFab-Validation", "disabled"), ("X-PlayFab-Validation", "enabled")],
@@ -299,6 +325,8 @@ def test_clients_expose_precise_route_header_types():
     {"type": "string", "enum": []},
     {"type": "string", "enum": ["café"]},
     {"type": "string", "enum": ["tab\t"]},
+    {"type": "string", "enum": [" padded"]},
+    {"type": "string", "default": "padded "},
     {"type": "string", "default": "雪"},
     {"type": "string", "default": "\x7f"},
 ])
