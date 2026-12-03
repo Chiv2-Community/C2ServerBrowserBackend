@@ -249,6 +249,9 @@ def test_clients_expose_precise_route_header_types():
     {"type": "string", "nullable": True},
     {"oneOf": [{"type": "string"}]},
     {"type": "boolean", "default": "false"},
+    *({"type": "number", "default": value} for value in (
+        float("nan"), float("inf"), float("-inf"), 10**400, int(sys.float_info.max) + 1, True,
+    )),
     {"type": "string", "enum": []},
     {"type": "string", "enum": ["café"]},
     {"type": "string", "enum": ["tab\t"]},
@@ -276,3 +279,66 @@ def test_invalid_field_names_rejected_by_both_generators(name, emit):
     spec["paths"]["/one"]["get"]["responses"]["204"]["headers"] = {name: {"schema": {"type": "string"}}}
     with pytest.raises(ValueError, match=f"Unsupported response header field: {name}"):
         emit(spec)
+
+
+@pytest.mark.parametrize(("first", "second", "collision"), [
+    ("framework_response", "two", "FrameworkResponseHeaders"),
+    ("one_two", "one__two", "OneTwoHeaders"),
+    ("response", "two", "ResponseHeaders"),
+])
+def test_generated_route_type_names_must_be_unique(first, second, collision):
+    spec = varied_spec()
+    spec["paths"]["/one"]["get"]["operationId"] = first
+    spec["paths"]["/two"]["post"]["operationId"] = second
+    with pytest.raises(ValueError, match=f"Duplicate response header type: {collision}"):
+        metadata(spec)
+
+
+def test_inline_enum_cannot_shadow_another_exported_type():
+    spec = varied_spec()
+    spec["components"]["schemas"]["TwoHeadersMode"] = {"type": "object"}
+    with pytest.raises(ValueError, match="Duplicate response header type: TwoHeadersMode"):
+        metadata(spec)
+
+
+@pytest.mark.parametrize(("first", "second", "field"), [
+    ("X-PlayFab", "x-playfab", "play_fab"),
+    ("x-playfab", "X-PlayFab", "playfab"),
+])
+def test_case_variants_share_one_status_aware_field(first, second, field, monkeypatch):
+    spec = varied_spec()
+    responses = spec["paths"]["/one"]["get"]["responses"]
+    header = {"schema": {"type": "number", "default": 0}}
+    responses.update({"200": {"headers": {first: header}}, "default": {"headers": {second: header}}})
+    module = ModuleType("server_browser_models.case_headers")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    exec(python_source(spec), module.__dict__)
+    for status in (200, 503):
+        raw = httpx.Headers({second: "0.5"})
+        parsed = module.decode("one", status, raw.get_list)
+        assert getattr(parsed, field) == 0.5
+        assert module.encode(parsed, status) == {"x-playfab": "0.5"}
+        assert getattr(module.decode("one", status, lambda _: ["1", "2"]), field) == 0
+    assert getattr(module.decode("one", 204, raw.get_list), field) is None
+    with pytest.raises(ValueError, match="status"):
+        module.encode(parsed, 204)
+    assert rust_source(spec).count(f"pub {field}: Option<f64>") == 1
+    responses["default"]["headers"][second] = {"schema": {"type": "number"}}
+    with pytest.raises(ValueError, match="Incompatible response header declarations"):
+        metadata(spec)
+
+
+def test_distinct_wires_cannot_share_a_field():
+    spec = varied_spec()
+    responses = spec["paths"]["/one"]["get"]["responses"]
+    responses["204"]["headers"] = {"Count": responses["400"]["headers"]["X-Count"]}
+    with pytest.raises(ValueError, match="Incompatible response header declarations"):
+        metadata(spec)
+
+
+def test_duplicate_case_variant_in_same_status_is_rejected():
+    spec = varied_spec()
+    headers = spec["paths"]["/one"]["get"]["responses"]["400"]["headers"]
+    headers["x-count"] = headers["X-Count"]
+    with pytest.raises(ValueError, match="Duplicate response header field"):
+        metadata(spec)

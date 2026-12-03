@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import keyword
 import re
+import sys
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from importlib.resources import files
@@ -79,7 +80,8 @@ RUST_RESERVED = frozenset("""
 
 
 def field_name(wire: str) -> str:
-    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", wire.removeprefix("X-"))
+    stem = wire[2:] if wire.lower().startswith("x-") else wire
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", stem)
     name = name.replace("-", "_").lower()
     if (not name.isascii() or not name.isidentifier() or keyword.iskeyword(name)
             or name in RUST_RESERVED or name == "operation_id"):
@@ -116,7 +118,7 @@ def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
         valid = {
             "string": isinstance(default, str),
             "integer": type(default) is int and -(2**63) <= default < 2**63,
-            "number": type(default) in (int, float),
+            "number": type(default) in (int, float) and -sys.float_info.max <= default <= sys.float_info.max,
             "boolean": type(default) is bool,
         }[typ]
         if not valid:
@@ -133,12 +135,14 @@ def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
 
 def metadata(spec: dict) -> tuple[RouteHeaders, ...]:
     result = []
+    type_names = {"ResponseHeaders", *spec.get("components", {}).get("schemas", {})}
     route_operations = [operation for _, operation in operations(spec)]
     route_operations.append({"operationId": "framework_response", "responses": {
         "default": {"headers": spec.get("x-framework-response-headers", {})},
     }})
     for operation in route_operations:
         fields: dict[str, HeaderField] = {}
+        spellings: dict[str, str] = {}
         responses = {}
         for status, response in operation["responses"].items():
             status = str(status)
@@ -147,15 +151,26 @@ def metadata(spec: dict) -> tuple[RouteHeaders, ...]:
             members = []
             response, _ = resolve(spec, response)
             for wire, header in response.get("headers", {}).items():
-                definition = header_field(spec, wire, header)
+                if not wire.isascii():
+                    raise ValueError(f"Unsupported response header field: {wire}")
+                # HTTP names are case-insensitive; retain the first spelling's word boundaries.
+                definition = header_field(spec, spellings.setdefault(wire.lower(), wire), header)
                 field = definition.name
+                if field in members:
+                    raise ValueError(f"Duplicate response header field for {status}: {wire}")
                 if field in fields and fields[field] != definition:
                     raise ValueError(f"Incompatible response header declarations: {wire}")
                 fields[field] = definition
                 members.append(field)
             responses[status] = tuple(members)
+        name = camel(operation["operationId"]) + "Headers"
+        for generated in [name, *(name + camel(f.name) for f in fields.values()
+                                  if f.enum is not None and f.enum_type is None)]:
+            if generated in type_names:
+                raise ValueError(f"Duplicate response header type: {generated}")
+            type_names.add(generated)
         result.append(RouteHeaders(
-            operation["operationId"], camel(operation["operationId"]) + "Headers",
+            operation["operationId"], name,
             tuple(fields.values()), tuple(responses.items()),
         ))
     return tuple(result)
