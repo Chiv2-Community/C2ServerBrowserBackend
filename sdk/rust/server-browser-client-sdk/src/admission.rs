@@ -18,7 +18,9 @@ use std::{
 
 const MAX_TOKEN_BYTES: usize = 16384;
 const MAX_KEYS: usize = 8;
-const MAX_REPLAYS: usize = 4096;
+// A 60s ticket lifetime can overlap two issuer rate-limit windows. Include
+// requests already in flight when the first window starts (GameJoinService).
+const MAX_REPLAYS: usize = 2 * 1024 + 8;
 const MAX_KEY_AGE: u64 = 300;
 
 /// Credential-safe rejection; no token or provider claims are retained in errors.
@@ -28,8 +30,14 @@ pub enum AdmissionError {
     Configuration,
     /// No fresh verification key is available.
     KeysUnavailable,
-    /// Invalid signature, header, claims, or identity.
+    /// Invalid header, claims, or identity.
     Rejected,
+    /// JWT signature did not match the signing key.
+    InvalidSignature,
+    /// Authenticated token targets another registration.
+    AudienceMismatch,
+    /// Authenticated token has expired.
+    Expired,
     /// This admission has already been consumed.
     Replay,
     /// Replay protection is full; admission fails closed.
@@ -307,8 +315,20 @@ impl AdmissionVerifier {
             .get(&header.kid)
             .ok_or(AdmissionError::KeysUnavailable)?;
         let claims = decode::<GameAdmissionClaims>(token, key, &self.validation)
-            .map_err(|_| AdmissionError::Rejected)?
+            .map_err(|err| {
+                use jsonwebtoken::errors::ErrorKind;
+                match err.kind() {
+                    ErrorKind::InvalidSignature => AdmissionError::InvalidSignature,
+                    ErrorKind::InvalidAudience => AdmissionError::AudienceMismatch,
+                    ErrorKind::ExpiredSignature => AdmissionError::Expired,
+                    _ => AdmissionError::Rejected,
+                }
+            })?
             .claims;
+        // jsonwebtoken accepts exp == now; admissions expire at that second.
+        if claims.exp <= now {
+            return Err(AdmissionError::Expired);
+        }
         let playfab = !claims.sub.is_empty()
             && claims.sub.len() <= 64
             && claims
@@ -318,8 +338,6 @@ impl AdmissionVerifier {
         if claims.version != 2
             || !playfab
             || claims.nbf != claims.iat
-            // jsonwebtoken accepts exp == now; admissions expire at that second.
-            || claims.exp <= now
             || !(1..=60).contains(&claims.exp.saturating_sub(claims.iat))
             || !canonical_uuid(&claims.jti)
         {

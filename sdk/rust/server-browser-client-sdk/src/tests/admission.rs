@@ -153,7 +153,7 @@ fn early_verification_does_not_consume_or_bypass_final_validation() {
     }
     assert_eq!(
         verifier.validate_at(&ticket, now + 60, false),
-        Err(AdmissionError::Rejected)
+        Err(AdmissionError::Expired)
     );
     assert!(verifier.consume_at(&ticket, now).is_ok());
     assert_eq!(
@@ -214,11 +214,16 @@ fn rejects_invalid_claims_without_consuming_valid_token() {
     ] {
         let verifier = verifier();
         let mut bad = claims(now);
+        let expected = match (field, &value) {
+            ("aud", v) if v.is_string() => AdmissionError::AudienceMismatch,
+            ("exp", v) if v.as_i64() == Some(now) => AdmissionError::Expired,
+            _ => AdmissionError::Rejected,
+        };
         bad[field] = value;
         for consume in [false, true] {
             assert_eq!(
                 verifier.validate_at(&token(&bad), now, consume),
-                Err(AdmissionError::Rejected),
+                Err(expected),
                 "{field}"
             );
         }
@@ -306,6 +311,36 @@ fn concurrent_replay_has_exactly_one_winner() {
             .filter(|result| **result == Err(AdmissionError::Replay))
             .count(),
         7
+    );
+}
+
+#[test]
+fn burst_keeps_oldest_ticket_until_its_own_expiry() {
+    let now = AdmissionVerifier::now().unwrap();
+    let verifier = verifier();
+    let mut first = claims(now);
+    first["exp"] = json!(now + 30);
+    let first_ticket = token(&first);
+    verifier.consume_at(&first_ticket, now).unwrap();
+    let mut last = String::new();
+    for i in 0..64 {
+        let mut next = claims(now);
+        next["jti"] = json!(format!("18e532b1-6733-4b5a-9ffb-{i:012x}"));
+        last = token(&next);
+        verifier.consume_at(&last, now).unwrap();
+    }
+    assert_eq!(
+        verifier.consume_at(&first_ticket, now),
+        Err(AdmissionError::Replay)
+    );
+    assert_eq!(
+        verifier.consume_at(&last, now + 30),
+        Err(AdmissionError::Replay)
+    );
+    assert_eq!(verifier.state.lock().unwrap().consumed.len(), 64);
+    assert_eq!(
+        verifier.consume_at(&first_ticket, now + 30),
+        Err(AdmissionError::Expired)
     );
 }
 
