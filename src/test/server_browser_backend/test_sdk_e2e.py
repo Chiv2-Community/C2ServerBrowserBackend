@@ -449,6 +449,76 @@ def test_rust_client_against_python_server(rust_e2e_executable, live_server, adm
         live_server.assert_contract_and_operation_coverage()
 
 
+def test_rust_offline_admission_from_python_signer(rust_e2e_executable, tmp_path):
+    import time
+    import jwt
+    from server_browser_backend.auth.signing import SigningKeys
+
+    package, executable = rust_e2e_executable
+    if package != "server-browser-client-sdk":
+        pytest.skip("handwritten admission verifier only")
+    signing = SigningKeys()
+    issuer = "https://browser.example"
+    server = "18e532b1-6733-4b5a-9ffb-1cd7838bc7e4"
+    now = int(time.time())
+    valid = [
+        signing.issue_game_admission(
+            issuer=issuer,
+            server_id=server,
+            playfab_id="ABC123",
+        )[0]
+        for _ in range(2)
+    ]
+    claims = jwt.decode(valid[0], options={"verify_signature": False})
+    private, kid = signing._key, signing._kid
+    invalid = []
+    for changes in [
+        {"iss": "https://other.example"},
+        {"aud": "other"},
+        {"purpose": "invalid"},
+        {"version": 1},
+        {"sub": "not-a-playfab-id"},
+        {"exp": now - 1},
+        {"exp": now + 120},
+        {"nbf": now + 120},
+        {"iat": now + 120},
+    ]:
+        invalid.append(
+            jwt.encode(
+                {**claims, **changes},
+                private,
+                algorithm="RS256",
+                headers={"kid": kid, "typ": "unchained-game-join+jwt"},
+            )
+        )
+    invalid.append(
+        jwt.encode(
+            claims,
+            private,
+            algorithm="RS256",
+            headers={"kid": kid, "typ": "unchained-game-join+jwt", "crit": ["unknown"]},
+        )
+    )
+    fixture = tmp_path / "admissions.json"
+    fixture.write_text(
+        json.dumps(
+            dict(
+                issuer=issuer,
+                server_id=server,
+                jwks=signing.get_jwks_response().model_dump(),
+                valid=valid,
+                invalid=invalid,
+            )
+        )
+    )
+    subprocess.run(
+        [executable, "--ignored", "--exact", "offline_admissions_from_python_signer"],
+        env={**os.environ, "SDK_ADMISSION_FIXTURE": str(fixture)},
+        check=True,
+        timeout=30,
+    )
+
+
 @pytest.mark.parametrize("heartbeat_timeout", [1])
 def test_rust_sdk_updates_preserve_lease(
     rust_e2e_executable, live_server, heartbeat_timeout

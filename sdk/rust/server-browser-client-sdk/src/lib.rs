@@ -1,6 +1,10 @@
 //! Handwritten registration lifecycle on top of generated protocol bindings.
 #![doc = include_str!("../README.md")]
 #![deny(missing_docs, missing_debug_implementations)]
+pub mod admission;
+pub mod admission_lease;
+pub mod playfab;
+mod registration_admission;
 pub mod transport;
 pub use server_browser_models as models;
 pub use transport::{HttpTransport, RegistrationTransport, RequestFailure};
@@ -114,8 +118,10 @@ pub struct Registration<T, C = SystemClock> {
     identity: Option<Identity>,
     published: Option<UpdateRegisteredServer>,
     next_attempt: Instant,
+    lease_deadline: Option<Instant>,
     failures: u32,
     terminal_error: Option<SdkError>,
+    admissions: Option<registration_admission::RegistrationAdmissions>,
 }
 
 impl<T, C> std::fmt::Debug for Registration<T, C> {
@@ -168,14 +174,27 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
             identity: None,
             published: None,
             next_attempt,
+            lease_deadline: None,
             failures: 0,
             terminal_error: None,
+            admissions: None,
         })
     }
 
     /// Return the current backend identity, if one is known.
     pub fn server_id(&self) -> Option<&str> {
         self.identity.as_ref().map(|identity| identity.id.as_str())
+    }
+
+    /// Return the last confirmed live registration and its conservative deadline.
+    /// Unlike [`Self::server_id`], expired, halted and stopped leases return none.
+    /// A lost renewal response never extends admission trust speculatively.
+    pub fn live_lease(&self) -> Option<(&str, Instant)> {
+        self.check_running().ok()?;
+        let deadline = self
+            .lease_deadline
+            .filter(|deadline| *deadline > self.clock.now())?;
+        Some((self.server_id()?, deadline))
     }
 
     /// Return the delay until another poll, or none after a terminal outcome.
@@ -254,6 +273,11 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
         self.next_attempt = started
             .checked_add(interval.min(self.policy.heartbeat_interval))
             .ok_or_else(|| self.halt(SdkError::InvalidLease))?;
+        self.lease_deadline = Some(
+            started
+                .checked_add(lifetime)
+                .ok_or_else(|| self.halt(SdkError::InvalidLease))?,
+        );
         self.failures = 0;
         self.published = Some(self.snapshot());
         Ok(())
@@ -291,6 +315,14 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
     /// Dropping an in-flight first registration halts with uncertainty. Dropping
     /// a renewal retains the known identity and previous publication schedule.
     pub async fn poll(&mut self) -> Result<Event, SdkError> {
+        let event = self.poll_registration().await;
+        if let Some(admissions) = &self.admissions {
+            admissions.observe(&event, self.live_lease()).await;
+        }
+        event
+    }
+
+    async fn poll_registration(&mut self) -> Result<Event, SdkError> {
         self.check_running()?;
         let started = self.clock.now();
         if started < self.next_attempt {
@@ -384,6 +416,9 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
     /// # Cancellation
     /// Dropping this future after deletion starts never permits a second attempt.
     pub async fn stop(&mut self) -> Result<(), SdkError> {
+        if let Some(admissions) = &self.admissions {
+            admissions.state.pause();
+        }
         self.terminal_error = Some(SdkError::Stopped);
         match self.identity.take() {
             Some(identity) => match self.transport.delete(&identity.id, &identity.key).await {
@@ -405,6 +440,22 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
     /// # Panics
     /// Panics if the control mutex was poisoned or the observer panics.
     pub async fn run(
+        &mut self,
+        control: &RegistrationControl,
+        observe: impl FnMut(&Event),
+    ) -> Result<(), SdkError> {
+        if let Some(admissions) = self.admissions.clone() {
+            let _pause = registration_admission::PauseAdmissions(Arc::clone(&admissions.state));
+            tokio::select! {
+                result = self.run_registration(control, observe) => result,
+                () = admissions.refresh() => unreachable!(),
+            }
+        } else {
+            self.run_registration(control, observe).await
+        }
+    }
+
+    async fn run_registration(
         &mut self,
         control: &RegistrationControl,
         mut observe: impl FnMut(&Event),
@@ -438,8 +489,40 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
     }
 }
 
-#[cfg(test)]
-mod tests;
+impl Registration<HttpTransport> {
+    /// Construct registration with SDK-owned JWKS refresh and admission gating.
+    /// Each accepted registration fetches keys before enabling its lease.
+    /// [`Self::run`] also refreshes keys periodically; [`Self::poll`] callers
+    /// supply their own periodic refresh if they do not use the driver.
+    ///
+    /// # Errors
+    /// Returns [`SdkError::InvalidPolicy`] for invalid scheduling/retry bounds.
+    pub fn new_with_admissions(
+        transport: HttpTransport,
+        request: ServerRegistrationRequest,
+        policy: Policy,
+        state: Arc<admission_lease::AdmissionLease>,
+    ) -> Result<Self, SdkError> {
+        state.pause();
+        let config = transport.configuration();
+        let admissions = registration_admission::RegistrationAdmissions {
+            state,
+            issuer: config.base_path.clone(),
+            client: config.client.clone(),
+        };
+        let mut registration = Self::new(transport, request, policy)?;
+        registration.admissions = Some(admissions);
+        Ok(registration)
+    }
+}
+
+impl<T, C> Drop for Registration<T, C> {
+    fn drop(&mut self) {
+        if let Some(admissions) = &self.admissions {
+            admissions.state.pause();
+        }
+    }
+}
 
 #[derive(Default)]
 struct Pending {
@@ -497,3 +580,6 @@ impl RegistrationControl {
         self.inner.wake.notify_one();
     }
 }
+
+#[cfg(test)]
+mod tests;

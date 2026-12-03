@@ -75,7 +75,7 @@ contain credentials. Lifecycle events/errors and manager Debug output omit keys
 and response bodies. Custom transports must preserve that secrecy boundary.
 
 Immutable registration metadata changes require stopping and constructing a new
-manager. This SDK does not implement game hooks, discovery, Discord verification,
+manager. This SDK does not implement game hooks, discovery,
 credential persistence, or authorization rules.
 
 ## Tests
@@ -87,3 +87,39 @@ uv run pytest -q src/test/server_browser_backend/test_sdk_e2e.py
 
 The Python harness executes the otherwise ignored Rust integration test against
 the actual backend over IPv4/IPv6 loopback, with ordinary and diagnostic listings.
+## Game identity admission
+
+Opaque issuance/redemption is retired; no ticket store or online redemption
+helper remains.
+Legacy Matchmake tickets are not game proof.
+
+For signed admissions, use `admission::AdmissionVerifier` with the trusted backend
+issuer and a fresh registration UUID. Install JWKS snapshots outside login with
+`replace_keys`; `verify` validates without consuming for early ban checks, and
+`consume` revalidates and consumes synchronously without I/O. Version 2 attests
+only the `PlayFab` ID in `sub`; version 1 and storefront claims are not accepted.
+Share one verifier across login paths. Key refreshes retain replay state; missing,
+unknown or stale keys and exhausted replay capacity fail closed. Never restore
+the old registration UUID or reset replay state within a live registration.
+Replay state retains random `jti` values and expiry, not raw JWTs.
+
+`playfab::issue_admission` owns account confirmation, random challenge secrets,
+commitment publication, issuance, and best-effort cleanup. Player sessions go only
+to the fixed title's HTTPS endpoint, never the browser backend. Let the bounded
+future finish even if native travel is cancelled; do not log its admission.
+
+`admission_lease::AdmissionLease` owns registration lease gating and verifier
+lifetime. Publish only confirmed registration state; install a fresh JWKS snapshot
+on each registration. Pause on registration loss without clearing replay state.
+
+The plugin supplies its local session, prepares native travel options, compares
+the claimed account with verified `sub`, and guards native identity setters.
+Use `Registration::new_with_admissions` to bind admission to accepted SDK lease
+state. Every registration fetches JWKS before publishing trust. The `run` driver
+also refreshes keys periodically. A failed refresh leaves the last snapshot
+usable only while it is fresh and the lease is live; a new registration without
+keys rejects all admissions. A successful `{"keys":[]}` revokes all keys
+immediately. Registration failure, shutdown, or cancellation pauses admission.
+See the [authentication scheme](../../../docs/unchained-authentication.md) for
+ticket and host requirements, and [server setup](../../../docs/server-setup.md)
+for verifier configuration.

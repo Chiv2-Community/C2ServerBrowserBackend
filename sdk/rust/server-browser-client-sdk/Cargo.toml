@@ -17,9 +17,15 @@ server-browser-client = { workspace = true }
 server-browser-models = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tokio = { version = "1", features = ["sync", "time", "macros"] }
+jsonwebtoken = { version = "9.3", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+sha2 = "0.10"
+rand = "0.8"
+rsa = "0.9"
 
 [dev-dependencies]
-serde_json = "1"
 tokio = { version = "1", features = ["rt"] }
 
 [features]

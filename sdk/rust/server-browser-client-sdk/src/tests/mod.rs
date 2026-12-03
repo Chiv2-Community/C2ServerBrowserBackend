@@ -35,6 +35,7 @@ struct Fake {
     sequence: Value<u32>,
     lifetime: Value<f64>,
     heartbeat: Value<f64>,
+    uuid_ids: Value<bool>,
     blocked: Mutex<Option<&'static str>>,
     entered: Notify,
     release: Notify,
@@ -55,12 +56,19 @@ impl Fake {
     }
     fn server(&self) -> ServerResponse {
         ServerResponse {
-            unique_id: self.sequence.get().to_string(),
+            unique_id: if self.uuid_ids.get() {
+                format!("18e532b1-6733-4b5a-9ffb-{:012x}", self.sequence.get())
+            } else {
+                self.sequence.get().to_string()
+            },
             last_heartbeat: self.heartbeat.get(),
             ..Default::default()
         }
     }
 }
+
+pub mod admission_support;
+mod admissions;
 impl RegistrationTransport for Arc<Fake> {
     async fn register(
         &self,
@@ -126,6 +134,41 @@ fn fixture() -> Fixture {
         transport,
         clock,
     }
+}
+
+#[tokio::test]
+async fn admission_lease_expires_without_speculative_renewal() {
+    let Fixture {
+        mut registration,
+        transport,
+        clock,
+    } = fixture();
+    assert!(registration.live_lease().is_none());
+    registration.poll().await.unwrap();
+    let (id, deadline) = registration.live_lease().unwrap();
+    assert_eq!(id, "1");
+    assert_eq!(
+        deadline.duration_since(clock.now()),
+        Duration::from_secs(65)
+    );
+    clock.advance(30);
+    transport
+        .failures
+        .lock()
+        .unwrap()
+        .push_back(RequestFailure::Transport);
+    assert!(matches!(
+        registration.poll().await,
+        Ok(Event::RetryScheduled(_))
+    ));
+    assert_eq!(registration.live_lease().unwrap().1, deadline);
+    clock.advance(35);
+    assert!(registration.live_lease().is_none());
+    assert_eq!(registration.server_id(), Some("1"));
+    registration.poll().await.unwrap();
+    assert!(registration.live_lease().is_some());
+    registration.stop().await.unwrap();
+    assert!(registration.live_lease().is_none());
 }
 
 #[tokio::test]

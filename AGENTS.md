@@ -39,6 +39,9 @@ Keep each unit test simple and focused on one feature or behavior. Use
 parameterized cases when several inputs and expected outputs exercise the
 same behavior; keep distinct behaviors in separate tests.
 
+In Rust source files that contain production code, put `#[cfg(test)]` test
+modules at the bottom, after the production items.
+
 ## Changing the contract
 
 1. Update OpenAPI and, where needed, generator sources/templates under
