@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from server_browser_backend.auth.game_identity import _NoRedirect
@@ -22,6 +23,17 @@ from server_browser_backend.auth.verifier_session import (
     SessionUnavailable,
     valid_session,
 )
+
+
+@dataclass(frozen=True)
+class PlayFabSession:
+    playfab_id: str
+    session_ticket: str = field(repr=False)
+
+    def child_output(self, session_pipe: bool) -> dict[str, str | bool]:
+        if session_pipe:
+            return {"PlayFabId": self.playfab_id, "SessionTicket": self.session_ticket}
+        return {"PlayFabId": self.playfab_id, "session_acquired": True}
 
 
 class _ChildSessionLogin:
@@ -104,7 +116,7 @@ class _WebTicket(ctypes.Structure):
     ]
 
 
-def _login(library: str) -> dict:
+def _login(library: str) -> PlayFabSession:
     # These are fixed application/title identities, not client-controlled URLs.
     os.environ["SteamAppId"] = "1824220"
     os.environ["SteamGameId"] = "1824220"
@@ -176,7 +188,8 @@ def _login(library: str) -> dict:
         function("SteamAPI_Shutdown", [])()
 
 
-def _exchange_ticket(ticket: str, *, service_specific: bool) -> dict:
+def _exchange_ticket(ticket: str, *, service_specific: bool) -> PlayFabSession:
+    """Read only the verifier session from PlayFab's Client/LoginWithSteam."""
     request = urllib.request.Request(
         "https://EBF8D.playfabapi.com/Client/LoginWithSteam",
         data=json.dumps(
@@ -206,7 +219,7 @@ def _exchange_ticket(ticket: str, *, service_specific: bool) -> dict:
         or data.get("NewlyCreated") is not False
     ):
         raise SessionUnavailable()
-    return {"SessionTicket": data["SessionTicket"], "PlayFabId": data["PlayFabId"]}
+    return PlayFabSession(data["PlayFabId"], data["SessionTicket"])
 
 
 if __name__ == "__main__":
@@ -224,6 +237,4 @@ if __name__ == "__main__":
         # Native/library/HTTP diagnostics can contain credentials. The parent
         # uses only the exit code and discards all child stderr.
         sys.exit("Verifier Steam login unavailable")
-    if not arguments.session_pipe:
-        value = {"PlayFabId": value["PlayFabId"], "session_acquired": True}
-    print(json.dumps(value), flush=True)
+    print(json.dumps(value.child_output(arguments.session_pipe)), flush=True)

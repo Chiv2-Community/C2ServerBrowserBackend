@@ -4,11 +4,13 @@ import logging
 import subprocess
 import sys
 from contextlib import asynccontextmanager
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
 from server_browser_backend.auth import steamio_login
+from server_browser_backend.auth.steam_login import PlayFabSession, _exchange_ticket
+from server_browser_backend.auth.steamio_login import SteamRefreshResult
 from server_browser_backend.auth.verifier_session import (
     ManagedVerifierSession,
     SessionUnavailable,
@@ -20,12 +22,35 @@ def test_child_outputs_only_requested_session_fields(monkeypatch, capsys, pipe):
     monkeypatch.setattr(logging, "disable", Mock())
     monkeypatch.setattr(sys, "argv", ["helper", "session.json", "--stored-session", "ABC"]
                         + (["--session-pipe"] if pipe else []))
-    monkeypatch.setattr(steamio_login, "_stored_login", AsyncMock(return_value={
-        "PlayFabId": "ABC", "SessionTicket": "private-ticket", "SteamRefreshToken": "private-refresh",
-    }))
+    monkeypatch.setattr(steamio_login, "_stored_login", AsyncMock(return_value=SteamRefreshResult(
+        PlayFabSession("ABC", "private-ticket"), "private-refresh",
+    )))
     steamio_login.main()
     expected = {"SessionTicket": "private-ticket"} if pipe else {"session_acquired": True}
     assert json.loads(capsys.readouterr().out) == {"PlayFabId": "ABC", **expected}
+
+
+@pytest.mark.parametrize("service_specific", [True, False])
+def test_playfab_exchange_reads_only_existing_account_session(monkeypatch, service_specific):
+    opener = MagicMock()
+    monkeypatch.setattr("urllib.request.build_opener", lambda *_: opener)
+    response = opener.open.return_value.__enter__.return_value
+    response.status = 200
+    data = {"SessionTicket": "private-ticket", "PlayFabId": "ABC", "NewlyCreated": False}
+    response.read.return_value = json.dumps({"code": 200, "data": data}).encode()
+    session = _exchange_ticket("private-steam", service_specific=service_specific)
+    request = opener.open.call_args.args[0]
+    assert request.full_url == "https://EBF8D.playfabapi.com/Client/LoginWithSteam"
+    assert json.loads(request.data) == {
+        "TitleId": "EBF8D", "CreateAccount": False, "SteamTicket": "private-steam",
+        "TicketIsServiceSpecific": service_specific,
+    }
+    assert session == PlayFabSession("ABC", "private-ticket")
+    assert "private-" not in repr(SteamRefreshResult(session, "private-refresh"))
+    data["NewlyCreated"] = True
+    response.read.return_value = json.dumps({"code": 200, "data": data}).encode()
+    with pytest.raises(SessionUnavailable):
+        _exchange_ticket("private-steam", service_specific=service_specific)
 
 
 def test_token_file_is_private_bounded_and_not_a_symlink(tmp_path):
@@ -129,7 +154,7 @@ def test_legacy_ticket_exchange_is_inside_activation_and_cleanup(
         assert service_specific is False
         if fail:
             raise OSError("private-error")
-        return {"SessionTicket": "session", "PlayFabId": "ABC"}
+        return PlayFabSession("ABC", "session")
 
     monkeypatch.setattr(steam, "Client", Client)
     monkeypatch.setattr(steamio_login, "_exchange_ticket", exchange)
@@ -138,7 +163,7 @@ def test_legacy_ticket_exchange_is_inside_activation_and_cleanup(
             asyncio.run(steamio_login._login("private-refresh"))
     else:
         assert (
-            asyncio.run(steamio_login._login("private-refresh"))["PlayFabId"] == "ABC"
+            asyncio.run(steamio_login._login("private-refresh")).session.playfab_id == "ABC"
         )
     assert events == ["activate", "revoke", "close", "exit"]
 

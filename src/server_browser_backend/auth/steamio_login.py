@@ -8,9 +8,11 @@ import json
 import logging
 import sys
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from server_browser_backend.auth.steam_login import (
+    PlayFabSession,
     _exchange_ticket,
     _ChildSessionLogin,
 )
@@ -36,7 +38,13 @@ def _read_token(path: Path) -> str:
     return validate_steam_token(raw.decode("latin-1"))
 
 
-async def _login(token: str) -> dict:
+@dataclass(frozen=True)
+class SteamRefreshResult:
+    session: PlayFabSession
+    refresh_token: str = field(repr=False)
+
+
+async def _login(token: str) -> SteamRefreshResult:
     import steam
 
     # No password/Steam Guard prompts in unattended helpers.
@@ -57,8 +65,7 @@ async def _login(token: str) -> dict:
                         _playfab_ticket(bytes(ticket)),
                         service_specific=False,
                     )
-                    session["SteamRefreshToken"] = client.refresh_token or token
-                    return session
+                    return SteamRefreshResult(session, client.refresh_token or token)
         finally:
             try:
                 await client.close()
@@ -74,19 +81,19 @@ def _playfab_ticket(serialized: bytes) -> str:
     return serialized[4:].hex()
 
 
-async def _stored_login(path: Path, expected_id: str) -> dict:
+async def _stored_login(path: Path, expected_id: str) -> SteamRefreshResult:
     saved = read_credentials(path)
     if saved["playfab_id"] != expected_id:
         raise SessionUnavailable()
     value = await _login(saved["steam_refresh_token"])
-    if value["PlayFabId"] != saved["playfab_id"]:
+    if value.session.playfab_id != saved["playfab_id"]:
         raise SessionUnavailable()
     write_credentials(
         path,
         {
             **saved,
-            "steam_refresh_token": value["SteamRefreshToken"],
-            "playfab_session_ticket": value["SessionTicket"],
+            "steam_refresh_token": value.refresh_token,
+            "playfab_session_ticket": value.session.session_ticket,
             "updated_at": time.time(),
         },
         renewing=saved,
@@ -108,12 +115,7 @@ def main() -> None:
             value = asyncio.run(_login(_read_token(arguments.token_file)))
     except Exception:
         sys.exit("Verifier Steam login unavailable")
-    output = {"PlayFabId": value["PlayFabId"]}
-    if arguments.session_pipe:
-        output["SessionTicket"] = value["SessionTicket"]
-    else:
-        output["session_acquired"] = True
-    print(json.dumps(output), flush=True)
+    print(json.dumps(value.session.child_output(arguments.session_pipe)), flush=True)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from server_browser_backend.auth import steamio_login
+from server_browser_backend.auth.steam_login import PlayFabSession
+from server_browser_backend.auth.steamio_login import SteamRefreshResult
 from server_browser_backend.auth.verifier_credentials import (
     read_credentials,
     write_credentials,
@@ -118,11 +120,9 @@ def test_renewal_preserves_account_and_updates_saved_tokens(
         steamio_login,
         "_login",
         AsyncMock(
-            return_value={
-                "PlayFabId": "ABC" if success else "DEF",
-                "SessionTicket": "replacement",
-                "SteamRefreshToken": "rotated-refresh",
-            }
+            return_value=SteamRefreshResult(
+                PlayFabSession("ABC" if success else "DEF", "replacement"), "rotated-refresh"
+            )
         ),
     )
     if success:
@@ -166,8 +166,7 @@ def test_stale_renewal_cannot_revert_account_switch(saved_session, monkeypatch):
     async def login(token):
         assert token == original["steam_refresh_token"]
         write_credentials(path, switched)
-        return {"PlayFabId": original["playfab_id"], "SessionTicket": "late-session",
-                "SteamRefreshToken": "late-token"}
+        return SteamRefreshResult(PlayFabSession(original["playfab_id"], "late-session"), "late-token")
 
     monkeypatch.setattr(steamio_login, "_login", login)
     with pytest.raises(SessionUnavailable):

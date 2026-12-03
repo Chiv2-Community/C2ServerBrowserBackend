@@ -41,8 +41,9 @@ UUIDs across host restarts.
 - `--game-join-audience URL`: the exact configured browser-backend URL.
 
 For automatic acquisition and renewal instead of a static session ticket, see
-[verifier sessions](verifier-sessions.md). The Steam-backed mode needs a dedicated
-signed-in verifier account, a native Steamworks library, and a pinned PlayFab ID.
+[verifier sessions](verifier-sessions.md). The default headless QR login saves
+the approved account's PlayFab ID. The native provider requires a signed-in
+Steam client, a Steamworks library, and an explicitly configured PlayFab ID.
 
 No `EOS_CONNECT_*`, `GAME_ACCOUNT_*` or `GAME_JOIN_TICKET_DATABASE` settings are
 used. Version 1 is not accepted by the updated verifier; upgrade hosts and

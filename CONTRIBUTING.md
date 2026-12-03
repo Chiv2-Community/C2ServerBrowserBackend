@@ -28,7 +28,7 @@ hand. Application handlers implement the generated interfaces and return typed
 `ApiResponse` values. Domain conversion functions belong in the application,
 not in generated models. Do not declare routes in the application.
 
-Install uv, Python 3.10+, Java 11+ (CI uses Java 21), and Rust via rustup
+Install uv, Python 3.11+, Java 11+ (CI uses Java 21), and Rust via rustup
 (the repository pins 1.93.0), then:
 
 ```bash

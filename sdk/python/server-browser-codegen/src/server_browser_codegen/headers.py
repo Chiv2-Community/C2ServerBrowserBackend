@@ -81,7 +81,8 @@ RUST_RESERVED = frozenset("""
 def field_name(wire: str) -> str:
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", wire.removeprefix("X-"))
     name = name.replace("-", "_").lower()
-    if not name.isascii() or not name.isidentifier() or keyword.iskeyword(name) or name in RUST_RESERVED:
+    if (not name.isascii() or not name.isidentifier() or keyword.iskeyword(name)
+            or name in RUST_RESERVED or name == "operation_id"):
         raise ValueError(f"Unsupported response header field: {wire}")
     return name
 
@@ -105,6 +106,11 @@ def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
         raise ValueError("Only string response header enums are supported")
     if "enum" in schema and not schema["enum"]:
         raise ValueError("Response header enums must not be empty")
+    # Rust's HTTP HeaderValue::to_str only exposes visible ASCII; the Python
+    # encoder also excludes control characters. Keep declared text portable.
+    for literal in (*schema.get("enum", ()), schema.get("default")):
+        if isinstance(literal, str) and not re.fullmatch(r"[ -~]*", literal):
+            raise ValueError(f"Unsupported response header text literal: {wire}")
     if "default" in schema:
         default = schema["default"]
         valid = {

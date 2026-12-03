@@ -29,7 +29,7 @@ def varied_spec():
                     "X-Ratio": {"schema": {"type": "number"}},
                     "ETag": {"schema": {"type": "string"}},
                     "Cache-Control": {"schema": {"type": "string"}},
-                    "X-Mode": {"schema": {"type": "string", "enum": ["off", "on"], "default": "on"}},
+                    "X-Mode": {"schema": {"type": "string", "enum": ["off", "on, active"], "default": "on, active"}},
                 }},
             }}},
         },
@@ -65,6 +65,7 @@ def test_varied_routes_statuses_and_aliases(monkeypatch):
     assert module.decode("one", 503, raw.get_list).retry is True
     other = module.decode("two", 201, httpx.Headers({"X-Ratio": "1.5", "ETag": "abc"}).get_list)
     assert other.ratio == 1.5 and other.etag == "abc"
+    assert module.encode(other, 201)["x-mode"] == "on, active"
     assert not hasattr(other, "policy")
     opaque = httpx.Headers({"ETag": '"abc,def"', "Cache-Control": "public, max-age=60", "X-Ratio": "1,2"})
     parsed = module.decode("two", 201, opaque.get_list)
@@ -249,6 +250,10 @@ def test_clients_expose_precise_route_header_types():
     {"oneOf": [{"type": "string"}]},
     {"type": "boolean", "default": "false"},
     {"type": "string", "enum": []},
+    {"type": "string", "enum": ["café"]},
+    {"type": "string", "enum": ["tab\t"]},
+    {"type": "string", "default": "雪"},
+    {"type": "string", "default": "\x7f"},
 ])
 def test_unsupported_header_schemas_fail_explicitly(schema):
     spec = varied_spec()
@@ -264,7 +269,7 @@ def test_required_response_header_fails_explicitly():
         metadata(spec)
 
 
-@pytest.mark.parametrize("name", ["X-Ref", "X-Mut", "X-Gen", "X-Self", "X-_", "X-Return"])
+@pytest.mark.parametrize("name", ["X-Ref", "X-Mut", "X-Gen", "X-Self", "X-_", "X-Return", "X-Operation-Id", "X-OperationId"])
 @pytest.mark.parametrize("emit", [python_source, rust_source])
 def test_invalid_field_names_rejected_by_both_generators(name, emit):
     spec = varied_spec()

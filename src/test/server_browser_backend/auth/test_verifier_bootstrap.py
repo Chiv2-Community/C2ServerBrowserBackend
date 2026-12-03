@@ -8,6 +8,8 @@ import betterproto
 import pytest
 
 from server_browser_backend.auth import verifier_bootstrap as bootstrap
+from server_browser_backend.auth.steam_login import PlayFabSession
+from server_browser_backend.auth.steamio_login import SteamRefreshResult
 from server_browser_backend.auth.verifier_credentials import (
     read_credentials,
     write_credentials,
@@ -142,11 +144,7 @@ def test_approval_budget_at_http_boundary(tmp_path, monkeypatch, phase, cached):
 
     monkeypatch.setattr(bootstrap, "_display_qr", display)
     login = AsyncMock(
-        return_value={
-            "PlayFabId": "DEF",
-            "SessionTicket": "private-session",
-            "SteamRefreshToken": "private-rotated",
-        }
+        return_value=SteamRefreshResult(PlayFabSession("DEF", "private-session"), "private-rotated")
     )
     monkeypatch.setattr(bootstrap, "_login", login)
     if phase == "approved":
@@ -202,11 +200,9 @@ def test_bootstrap_saves_tokens_only_for_expected_account(
         lambda timeout: "private-refresh",
     )
     login = AsyncMock(
-        return_value={
-            "PlayFabId": "ABC" if accepted else "DEF",
-            "SessionTicket": "private-session",
-            "SteamRefreshToken": "private-rotated",
-        }
+        return_value=SteamRefreshResult(
+            PlayFabSession("ABC" if accepted else "DEF", "private-session"), "private-rotated"
+        )
     )
     monkeypatch.setattr(bootstrap, "_login", login)
     if accepted:
@@ -258,9 +254,9 @@ def test_concurrent_first_bootstrap_preserves_first_publication(tmp_path, monkey
         return "other-refresh"
 
     monkeypatch.setattr(bootstrap, "_qr_refresh_token", approve)
-    monkeypatch.setattr(bootstrap, "_login", AsyncMock(return_value={
-        "PlayFabId": "DEF", "SessionTicket": "other-session", "SteamRefreshToken": "rotated",
-    }))
+    monkeypatch.setattr(bootstrap, "_login", AsyncMock(return_value=SteamRefreshResult(
+        PlayFabSession("DEF", "other-session"), "rotated",
+    )))
     with pytest.raises(SessionUnavailable):
         bootstrap.bootstrap(30)
     assert read_credentials(path) == winner

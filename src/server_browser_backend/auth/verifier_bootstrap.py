@@ -149,16 +149,16 @@ def bootstrap(timeout: float) -> None:
         read_credentials(path)
     refresh_token = _qr_refresh_token(timeout)
     print("Steam approved. Acquiring the verifier session...")
-    session = asyncio.run(_login(refresh_token))
-    if expected_id and session["PlayFabId"] != expected_id.upper():
+    result = asyncio.run(_login(refresh_token))
+    if expected_id and result.session.playfab_id != expected_id.upper():
         raise SessionUnavailable()
     write_credentials(
         path,
         {
             "version": 1,
-            "steam_refresh_token": session["SteamRefreshToken"],
-            "playfab_id": session["PlayFabId"],
-            "playfab_session_ticket": session["SessionTicket"],
+            "steam_refresh_token": result.refresh_token,
+            "playfab_id": result.session.playfab_id,
+            "playfab_session_ticket": result.session.session_ticket,
             "updated_at": time.time(),
         },
         create_only=not existing,
