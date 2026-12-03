@@ -13,6 +13,7 @@ from server_browser_client import AsyncClient, Client, ClientDecodeError
 from server_browser_client.runtime import UNSET, request_arguments
 from server_browser_models.models import (
     BanListRequest,
+    BanListResponse,
     BanStatusResponse,
     Chivalry2Ports,
     IpListRequest,
@@ -27,6 +28,7 @@ from server_browser_models.models import (
     UpdateRegisteredServer,
 )
 from server_browser_models.runtime import SchemaValidationError, contract
+from server_browser_server.runtime import ApiResponse
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -296,6 +298,51 @@ def test_request_preparation_preserves_configured_headers():
     assert defaults == httpx.Headers(
         {"content-type": "text/plain", "x-trace": "original"}
     )
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{}, {"banned_playfab_ids": []}, {"banned_playfab_ids": ["A", "F" * 64]}],
+    ids=["legacy-omission", "empty", "canonical"],
+)
+def test_ban_list_response_round_trips_through_generated_server_and_client(
+    app, admin_key, monkeypatch, fields
+):
+    expected = {"banned_ips": ["192.0.2.1"], **fields}
+    body = BanListResponse(**expected)
+    monkeypatch.setattr(app.browser_api, "get_ban_list", lambda *args, **kwargs: ApiResponse(body))
+
+    async def exercise():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app)) as session:
+            return await AsyncClient("http://testserver", session=session).get_ban_list(
+                x_chiv2_server_browser_admin_key=admin_key
+            )
+
+    result = asyncio.run(exercise())
+    assert result.status == 200
+    assert result.response.json() == expected
+    assert result.body == body
+
+
+@pytest.mark.parametrize(
+    "playfab_ids",
+    [None, ["abc123"], ["ABC\n"], [""], ["A" * 65]],
+    ids=["explicit-null", "lowercase", "newline", "empty-id", "too-long"],
+)
+def test_generated_server_rejects_invalid_ban_list_response(app_factory, admin_key, monkeypatch, playfab_ids):
+    app = app_factory(debug_mode=False)
+    body = BanListResponse(banned_ips=[], banned_playfab_ids=playfab_ids)
+    monkeypatch.setattr(app.browser_api, "get_ban_list", lambda *args, **kwargs: ApiResponse(body))
+
+    with TestClient(app, raise_server_exceptions=False) as session:
+        response = session.get(
+            "/api/v1/admin/ban-list", headers={"x-chiv2-server-browser-admin-key": admin_key}
+        )
+
+    assert response.status_code == 500
+    assert response.json() == {
+        "status": "error", "message": "An unexpected error occurred.", "context": None
+    }
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
