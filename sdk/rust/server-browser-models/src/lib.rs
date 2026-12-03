@@ -4,3 +4,5 @@
 #[allow(clippy::derive_partial_eq_without_eq, clippy::derivable_impls)]
 pub mod models;
 pub use models::*;
+pub mod response_headers;
+pub use response_headers::*;

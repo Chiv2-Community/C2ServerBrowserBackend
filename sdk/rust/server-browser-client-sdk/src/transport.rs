@@ -100,7 +100,7 @@ impl HttpTransport {
     }
 }
 
-fn safe_failure<E>(error: Error<E>) -> RequestFailure {
+fn safe_failure<E, H>(error: Error<E, H>) -> RequestFailure {
     match error {
         Error::ResponseError(response) => RequestFailure::Http(response.status.as_u16()),
         Error::Serde(_) => RequestFailure::InvalidResponse,
@@ -115,6 +115,7 @@ impl RegistrationTransport for HttpTransport {
     ) -> Result<RegistrationResponse, RequestFailure> {
         api::register(&self.configuration, request)
             .await
+            .map(|response| response.body)
             .map_err(safe_failure)
     }
 
@@ -126,12 +127,14 @@ impl RegistrationTransport for HttpTransport {
     ) -> Result<UpdateResponse, RequestFailure> {
         api::update(&self.configuration, key, id, update)
             .await
+            .map(|response| response.body)
             .map_err(safe_failure)
     }
 
     async fn heartbeat(&self, id: &str, key: &str) -> Result<UpdateResponse, RequestFailure> {
         api::heartbeat(&self.configuration, key, id)
             .await
+            .map(|response| response.body)
             .map_err(safe_failure)
     }
 

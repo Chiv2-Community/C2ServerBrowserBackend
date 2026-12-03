@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 from functools import lru_cache
 from importlib.resources import files
 from ipaddress import IPv4Address, IPv6Address, ip_address
@@ -106,6 +107,11 @@ def decode(annotation: Any, value: Any, key: str, context: dict[str, Any]) -> An
         return value
     if annotation is float and isinstance(value, (int, float)) and not isinstance(value, bool):
         return float(value)
+    if isinstance(expected, type) and issubclass(expected, Enum):
+        try:
+            return expected(value)
+        except (ValueError, TypeError):
+            raise DictTypeError(key, value, expected, type(value), context) from None
     if isinstance(expected, type) and issubclass(expected, WireModel):
         if not isinstance(value, dict):
             raise DictTypeError(key, value, dict, type(value), context)

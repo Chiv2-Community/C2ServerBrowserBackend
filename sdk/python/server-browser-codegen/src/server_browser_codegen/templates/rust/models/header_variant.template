@@ -1,0 +1,2 @@
+    #[serde(rename = $literal)]
+    Value$index,

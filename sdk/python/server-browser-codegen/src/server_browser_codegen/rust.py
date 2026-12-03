@@ -6,13 +6,13 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterator
 from importlib.resources import files
 from pathlib import Path
 
 import yaml
 
 from server_browser_codegen.generation import copy_resources, load_contract, run_generator
+from server_browser_codegen.headers import metadata, normalize_response_headers, operations, rust_source
 
 
 def resolve_component(spec: dict, value: dict) -> dict:
@@ -20,13 +20,6 @@ def resolve_component(spec: dict, value: dict) -> dict:
         section, name = value["$ref"].split("/")[-2:]
         return spec["components"][section][name]
     return value
-
-
-def operations(spec: dict) -> Iterator[tuple[dict, dict]]:
-    for path in spec["paths"].values():
-        for method, operation in path.items():
-            if method in {"get", "post", "put", "delete", "patch", "head", "options"}:
-                yield path, operation
 
 
 def validate_capabilities(spec: dict) -> None:
@@ -149,8 +142,10 @@ def sync_package(source: Path, target: Path, check: bool) -> None:
 def generate(root: Path, check: bool = False) -> None:
     _, spec = load_contract(root)
     validate_capabilities(spec)
+    routes = metadata(spec)
     normalize_anyof(spec["components"]["schemas"])
     normalize_text_responses(spec)
+    normalize_response_headers(spec, routes)
     with tempfile.TemporaryDirectory(prefix="server-browser-rust-") as temporary:
         directory = Path(temporary)
         templates = directory / "templates"
@@ -202,6 +197,7 @@ def generate(root: Path, check: bool = False) -> None:
         )
         models = output / "models-package"
         shutil.move(str(output / "src/models"), models / "src/models")
+        (models / "src/response_headers.rs").write_text(rust_source(routes))
         for name, source in (("models", models), ("client", output)):
             for path in generated_files(source):
                 text = (source / path).read_text()

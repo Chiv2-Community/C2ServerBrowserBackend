@@ -85,6 +85,7 @@ async fn client_uses_injected_transport_and_encodes_path_parameter() {
         !api_v1_api::check_banned(&config, "2001:db8::1")
             .await
             .unwrap()
+            .body
             .banned
     );
     let request = server.worker.await.unwrap();
@@ -134,7 +135,7 @@ async fn check_redirect_policy(injected: bool) {
     let request = origin.worker.await.unwrap().to_ascii_lowercase();
     assert!(request.contains("x-chiv2-server-browser-admin-key: redirect-secret\r\n"));
     if injected {
-        assert!(result.unwrap().banned_ips.is_empty());
+        assert!(result.unwrap().body.banned_ips.is_empty());
         let request = captured.expect("injected redirect policy was changed");
         assert!(request.starts_with("GET /capture "));
         assert!(request
