@@ -1,5 +1,4 @@
 use super::*;
-use crate::admission_test_support;
 use crate::{
     admission::AdmissionError, admission_lease::AdmissionLease,
     registration_admission::RegistrationAdmissions,
@@ -7,11 +6,11 @@ use crate::{
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 
 fn jwks_server(statuses: Vec<u16>) -> (String, std::thread::JoinHandle<()>) {
-    let body = serde_json::to_vec(&models::JwksResponse::new(vec![
-        admission_test_support::keys().1.clone(),
-    ]))
+    let body = serde_json::to_vec(&models::JwksResponse::new(vec![admission_support::keys()
+        .1
+        .clone()]))
     .unwrap();
-    admission_test_support::jwks_server(
+    admission_support::jwks_server(
         statuses
             .into_iter()
             .map(|status| (status, body.clone()))

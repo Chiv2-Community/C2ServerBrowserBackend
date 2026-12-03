@@ -582,6 +582,4 @@ impl RegistrationControl {
 }
 
 #[cfg(test)]
-mod admission_test_support;
-#[cfg(test)]
 mod tests;

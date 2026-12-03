@@ -1,5 +1,5 @@
 use super::*;
-use crate::admission_test_support::{jwks_server, keys};
+use crate::tests::admission_support::{jwks_server, keys};
 use jsonwebtoken::{encode, Header};
 use serde_json::{json, Value};
 use std::sync::{Arc, Barrier};
