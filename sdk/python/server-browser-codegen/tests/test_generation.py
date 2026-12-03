@@ -1,12 +1,38 @@
 """Verify drift detection without editing real generated sources."""
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
 from server_browser_codegen import generation
+
+
+def test_generated_fastapi_import_without_framework_header_extension(tmp_path):
+    contract = Path("assets/chiv2-server-browser-api.yaml")
+    _, spec = generation.load_contract(Path(__file__).resolve().parents[4])
+    del spec["x-framework-response-headers"]
+    (tmp_path / contract.parent).mkdir()
+    (tmp_path / contract).write_text(yaml.safe_dump(spec))
+    generation.generate(tmp_path)
+    paths = [tmp_path / f"sdk/python/server-browser-{name}/src" for name in generation.PACKAGES]
+    subprocess.run(
+        [sys.executable, "-c", """
+from pathlib import Path
+import server_browser_fastapi.runtime as runtime
+import server_browser_models.response_headers as headers
+assert all(Path(module.__file__).is_relative_to(Path.cwd()) for module in (runtime, headers))
+message = {"type": "http.response.start", "status": 200, "headers": []}
+runtime.apply_framework_headers(message, headers.FrameworkResponseHeaders())
+assert message["headers"] == []
+"""],
+        cwd=tmp_path, env={**os.environ, "PYTHONPATH": os.pathsep.join(map(str, paths))},
+        check=True,
+    )
 
 
 def test_generated_drift_check_detects_missing_extra_and_edited_files(tmp_path):

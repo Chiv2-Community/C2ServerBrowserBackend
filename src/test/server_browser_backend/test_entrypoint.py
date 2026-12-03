@@ -44,18 +44,16 @@ def test_real_entrypoint_exits_without_a_session(tmp_path):
 def test_entrypoint_passes_environment_and_extra_arguments_to_uvicorn(
     tmp_path, configured, mode, factory
 ):
-    executable = tmp_path / "uvicorn"
-    executable.write_text(
-        '#!/bin/sh\nprintf "%s\\n" "$GAME_JOIN_AUDIENCE"\nprintf "%s\\n" "$@"\n'
+    (tmp_path / "uvicorn.py").write_text(
+        'import os, sys\nprint(os.environ["GAME_JOIN_AUDIENCE"], *sys.argv[1:], sep="\\n")\n'
     )
-    executable.chmod(0o755)
     environment = {
         key: value
         for key, value in os.environ.items()
         if not key.startswith(("UVICORN_", "GAME_JOIN_"))
         and key != "STEAM_SESSION_FILE"
     }
-    environment["PATH"] = str(tmp_path) + os.pathsep + environment["PATH"]
+    environment["PYTHONPATH"] = str(tmp_path)
     environment["GAME_JOIN_VERIFIER_SESSION_TICKET"] = "test-session"
     environment["GAME_JOIN_AUDIENCE"] = "https://stale.example"
     settings = (
@@ -70,14 +68,16 @@ def test_entrypoint_passes_environment_and_extra_arguments_to_uvicorn(
         else {}
     )
     environment.update(settings)
+    audience = [] if mode == ["--admission-mode", "disabled"] and not configured else [
+        "--game-join-audience", "https://browser.example",
+    ]
 
     result = subprocess.run(
         [
             "bash",
             str(SCRIPT),
             *mode,
-            "--game-join-audience",
-            "https://browser.example",
+            *audience,
             "--limit-concurrency",
             "7",
         ],
@@ -88,7 +88,7 @@ def test_entrypoint_passes_environment_and_extra_arguments_to_uvicorn(
     )
 
     assert result.stdout.splitlines() == [
-        "https://browser.example",
+        "https://browser.example" if audience else "",
         f"server_browser_backend.main:{factory}",
         "--factory",
         "--host",
@@ -128,15 +128,14 @@ def test_unknown_admission_mode_is_rejected():
     assert result.returncode == 2
 
 
-def test_disabled_admission_needs_no_audience(tmp_path):
-    executable = tmp_path / "uvicorn"
-    executable.write_text('#!/bin/sh\nprintf "%s" "$GAME_JOIN_AUDIENCE"\n')
-    executable.chmod(0o755)
+def test_installed_cli_starts_own_uvicorn_without_path(tmp_path):
+    import uvicorn
+
     result = subprocess.run(
-        [sys.executable, "-m", "server_browser_backend", "--admission-mode", "disabled"],
+        [Path(sys.executable).with_name("server-browser"), "--admission-mode", "disabled", "--version"],
         env={
             **os.environ,
-            "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+            "PATH": str(tmp_path),
             "GAME_JOIN_AUDIENCE": "https://stale.example",
         },
         capture_output=True,
@@ -144,7 +143,7 @@ def test_disabled_admission_needs_no_audience(tmp_path):
         check=True,
         timeout=10,
     )
-    assert result.stdout == ""
+    assert f"uvicorn {uvicorn.__version__}" in result.stdout
 
 
 @pytest.mark.parametrize("version", ["latest", "1.2.3"])
@@ -156,7 +155,7 @@ def test_docker_launcher_uses_published_image_and_entrypoint_defaults(
     executable.chmod(0o755)
     result = subprocess.run(
         [
-            "bash", str(ROOT / "run-in-docker.sh"), "-v", version, "-k", "test key",
+            str(ROOT / "run-in-docker.sh"), "-v", version, "-k", "test key",
             "--", "--game-join-audience", "https://browser.example",
         ],
         cwd=tmp_path,

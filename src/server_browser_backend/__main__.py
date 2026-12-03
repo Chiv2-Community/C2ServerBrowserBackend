@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import sys
 
 from server_browser_backend.admission_mode import AdmissionMode
 
@@ -41,9 +42,11 @@ def main() -> None:
         AdmissionMode.SELF_SIGNED: "create_offline_admission_app",
         AdmissionMode.DISABLED: "create_unvalidated_app",
     }[admission_mode]
-    os.execvp(
-        "uvicorn",
+    os.execv(
+        sys.executable,
         [
+            sys.executable,
+            "-m",
             "uvicorn",
             f"server_browser_backend.main:{factory}",
             "--factory",

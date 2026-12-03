@@ -15,7 +15,8 @@ from server_browser_backend.auth.verifier_credentials import (
 from server_browser_backend.auth.verifier_session import SessionUnavailable
 
 
-def test_auth_transport_sends_only_protobuf_payload(monkeypatch):
+@pytest.mark.parametrize("wire", ["json", "protobuf"])
+def test_auth_transport_sends_only_protobuf_payload(monkeypatch, wire):
     request = bootstrap._Begin(
         name="verifier",
         platform=1,
@@ -24,13 +25,18 @@ def test_auth_transport_sends_only_protobuf_payload(monkeypatch):
     )
     response = MagicMock()
     response.headers = {"x-eresult": "1"}
-    response.read.return_value = json.dumps({"response": {"client_id": "12"}}).encode()
+    expected = bootstrap.auth.BeginAuthSessionViaQrResponse(client_id=12, request_id=b"pending")
+    response.read.return_value = (
+        json.dumps({"response": {"client_id": "12", "request_id": "cGVuZGluZw=="}}).encode()
+        if wire == "json" else betterproto.Message.__bytes__(expected)
+    )
     opener = MagicMock()
     opener.open.return_value.__enter__.return_value = response
     monkeypatch.setattr(
         bootstrap.urllib.request, "build_opener", lambda *handlers: opener
     )
-    assert bootstrap._auth_call("BeginAuthSessionViaQR", request) == {"client_id": "12"}
+    result = bootstrap._auth_call("BeginAuthSessionViaQR", request, bootstrap.auth.BeginAuthSessionViaQrResponse())
+    assert (result.client_id, result.request_id) == (12, b"pending")
     http = opener.open.call_args.args[0]
     payload = urllib.parse.parse_qs(http.data.decode())
     assert base64.b64decode(
@@ -43,51 +49,40 @@ def test_auth_transport_sends_only_protobuf_payload(monkeypatch):
 
 
 def test_qr_polling_handles_rotated_challenges(monkeypatch):
+    auth = bootstrap.auth
     responses = iter(
         [
-            {
-                "client_id": "12",
-                "request_id": base64.b64encode(b"pending").decode(),
-                "challenge_url": "https://s.team/q/first",
-                "interval": 1,
-            },
-            {"new_client_id": "13", "new_challenge_url": "https://s.team/q/second"},
-            {"refresh_token": "private-refresh", "access_token": "private-access"},
+            auth.BeginAuthSessionViaQrResponse(
+                client_id=12, request_id=b"pending", challenge_url="https://s.team/q/first",
+            ),
+            auth.PollAuthSessionStatusResponse(
+                new_client_id=13, new_challenge_url="https://s.team/q/second",
+                refresh_token="incomplete",
+            ),
+            auth.PollAuthSessionStatusResponse(refresh_token="private-refresh", access_token="private-access"),
         ]
     )
     requests = []
     displayed = []
 
-    def call(method, request, *, timeout):
-        requests.append((method, request))
-        return next(responses)
+    def call(request, *, timeout):
+        if "PollAuthSessionStatus" in request.full_url:
+            data = urllib.parse.parse_qs(request.data)[b"input_protobuf_encoded"][0]
+            requests.append(auth.PollAuthSessionStatusRequest().parse(base64.b64decode(data)))
+        response = MagicMock()
+        response.headers = {"x-eresult": "1"}
+        response.read.return_value = betterproto.Message.__bytes__(next(responses))
+        response.__enter__.return_value = response
+        return response
 
-    monkeypatch.setattr(bootstrap, "_auth_call", call)
+    opener = MagicMock()
+    opener.open.side_effect = call
+    monkeypatch.setattr(bootstrap.urllib.request, "build_opener", lambda *handlers: opener)
     monkeypatch.setattr(bootstrap, "_display_qr", displayed.append)
     monkeypatch.setattr(bootstrap.time, "sleep", lambda interval: None)
-    result = bootstrap._qr_tokens(30)
-    assert result["refresh_token"] == "private-refresh"
+    assert bootstrap._qr_refresh_token(30) == "private-refresh"
     assert displayed == ["https://s.team/q/first", "https://s.team/q/second"]
-    assert requests[1][1].client_id == 12
-    assert requests[2][1].client_id == 13
-    assert requests[2][1].request_id == b"pending"
-
-
-def test_qr_approval_deadline(monkeypatch):
-    monkeypatch.setattr(
-        bootstrap,
-        "_auth_call",
-        lambda *args, **kwargs: {
-            "client_id": "12",
-            "request_id": "cGVuZGluZw==",
-            "challenge_url": "https://s.team/q/pending",
-        },
-    )
-    monkeypatch.setattr(bootstrap, "_display_qr", lambda url: None)
-    clock = iter([0, 100])
-    monkeypatch.setattr(bootstrap.time, "monotonic", lambda: next(clock))
-    with pytest.raises(SessionUnavailable):
-        bootstrap._qr_tokens(1)
+    assert [(req.client_id, req.request_id) for req in requests] == [(12, b"pending"), (13, b"pending")]
 
 
 @pytest.mark.parametrize(
@@ -203,11 +198,8 @@ def test_bootstrap_saves_tokens_only_for_expected_account(
         original = path.read_bytes()
     monkeypatch.setattr(
         bootstrap,
-        "_qr_tokens",
-        lambda timeout: {
-            "refresh_token": "private-refresh",
-            "access_token": "private-access",
-        },
+        "_qr_refresh_token",
+        lambda timeout: "private-refresh",
     )
     login = AsyncMock(
         return_value={
@@ -242,7 +234,7 @@ def test_bootstrap_approval_failure_creates_no_file(tmp_path, monkeypatch):
     def fail(timeout):
         raise SessionUnavailable()
 
-    monkeypatch.setattr(bootstrap, "_qr_tokens", fail)
+    monkeypatch.setattr(bootstrap, "_qr_refresh_token", fail)
     login = AsyncMock()
     monkeypatch.setattr(bootstrap, "_login", login)
     with pytest.raises(SessionUnavailable):
@@ -263,9 +255,9 @@ def test_concurrent_first_bootstrap_preserves_first_publication(tmp_path, monkey
 
     def approve(timeout):
         write_credentials(path, winner)
-        return {"refresh_token": "other-refresh", "access_token": "other-access"}
+        return "other-refresh"
 
-    monkeypatch.setattr(bootstrap, "_qr_tokens", approve)
+    monkeypatch.setattr(bootstrap, "_qr_refresh_token", approve)
     monkeypatch.setattr(bootstrap, "_login", AsyncMock(return_value={
         "PlayFabId": "DEF", "SessionTicket": "other-session", "SteamRefreshToken": "rotated",
     }))

@@ -262,3 +262,12 @@ def test_required_response_header_fails_explicitly():
     spec["components"]["headers"]["Policy"]["required"] = True
     with pytest.raises(ValueError, match="Required response headers"):
         metadata(spec)
+
+
+@pytest.mark.parametrize("name", ["X-Ref", "X-Mut", "X-Gen", "X-Self", "X-_", "X-Return"])
+@pytest.mark.parametrize("emit", [python_source, rust_source])
+def test_invalid_field_names_rejected_by_both_generators(name, emit):
+    spec = varied_spec()
+    spec["paths"]["/one"]["get"]["responses"]["204"]["headers"] = {name: {"schema": {"type": "string"}}}
+    with pytest.raises(ValueError, match=f"Unsupported response header field: {name}"):
+        emit(spec)

@@ -69,10 +69,19 @@ def camel(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in name.split("_"))
 
 
+# Strict and reserved Rust keywords, plus the standalone wildcard.
+RUST_RESERVED = frozenset("""
+    _ abstract as async await become box break const continue crate do dyn else enum
+    extern false final fn for gen if impl in let loop macro match mod move mut override
+    priv pub ref return self static struct super trait true try type typeof unsafe
+    unsized use virtual where while yield
+""".split())
+
+
 def field_name(wire: str) -> str:
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", wire.removeprefix("X-"))
     name = name.replace("-", "_").lower()
-    if not name.isidentifier() or keyword.iskeyword(name) or name in {"type", "match", "self"}:
+    if not name.isascii() or not name.isidentifier() or keyword.iskeyword(name) or name in RUST_RESERVED:
         raise ValueError(f"Unsupported response header field: {wire}")
     return name
 
@@ -119,10 +128,9 @@ def header_field(spec: dict, wire: str, header: dict) -> HeaderField:
 def metadata(spec: dict) -> tuple[RouteHeaders, ...]:
     result = []
     route_operations = [operation for _, operation in operations(spec)]
-    if "x-framework-response-headers" in spec:
-        route_operations.append({"operationId": "framework_response", "responses": {
-            "default": {"headers": spec["x-framework-response-headers"]},
-        }})
+    route_operations.append({"operationId": "framework_response", "responses": {
+        "default": {"headers": spec.get("x-framework-response-headers", {})},
+    }})
     for operation in route_operations:
         fields: dict[str, HeaderField] = {}
         responses = {}

@@ -126,14 +126,14 @@ def test_renewal_preserves_account_and_updates_saved_tokens(
         ),
     )
     if success:
-        asyncio.run(steamio_login._stored_login(path))
+        asyncio.run(steamio_login._stored_login(path, "ABC"))
         updated = read_credentials(path)
         assert updated["steam_refresh_token"] == "rotated-refresh"
         assert updated["playfab_session_ticket"] == "replacement"
         assert "steam_access_token" not in json.loads(path.read_bytes())
     else:
         with pytest.raises(SessionUnavailable):
-            asyncio.run(steamio_login._stored_login(path))
+            asyncio.run(steamio_login._stored_login(path, "ABC"))
         assert read_credentials(path) == legacy
 
 
@@ -145,6 +145,17 @@ def startup_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
     monkeypatch.setenv("ADMIN_KEY", "test-admin")
     monkeypatch.setenv("GAME_JOIN_AUDIENCE", "https://browser.example")
+
+
+def test_worker_rejects_switched_account_before_using_refresh_token(saved_session, monkeypatch):
+    path, _ = saved_session
+    before = path.read_bytes()
+    login = AsyncMock()
+    monkeypatch.setattr(steamio_login, "_login", login)
+    with pytest.raises(SessionUnavailable):
+        asyncio.run(steamio_login._stored_login(path, "DEF"))
+    login.assert_not_called()
+    assert path.read_bytes() == before
 
 
 def test_stale_renewal_cannot_revert_account_switch(saved_session, monkeypatch):
@@ -160,7 +171,7 @@ def test_stale_renewal_cannot_revert_account_switch(saved_session, monkeypatch):
 
     monkeypatch.setattr(steamio_login, "_login", login)
     with pytest.raises(SessionUnavailable):
-        asyncio.run(steamio_login._stored_login(path))
+        asyncio.run(steamio_login._stored_login(path, "ABC"))
     assert read_credentials(path) == switched
 
 

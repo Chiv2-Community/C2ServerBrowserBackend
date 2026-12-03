@@ -12,6 +12,7 @@ import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from typing import TypeVar
 
 import betterproto
 import qrcode
@@ -22,11 +23,15 @@ from server_browser_backend.auth.steamio_login import _login
 from server_browser_backend.auth.verifier_credentials import (
     read_credentials,
     session_file,
+    validate_steam_token,
     write_credentials,
 )
 from server_browser_backend.auth.verifier_session import SessionUnavailable
 
 
+# Steam's QR Web API uses device_details (3) and website_id (4). steamio
+# 1b11de74 only defines begin request fields 1/2; encode this request locally.
+# Poll requests and both responses use the pinned generated bindings.
 @dataclass
 class _Device(betterproto.Message):
     name: str = betterproto.string_field(1)
@@ -42,9 +47,12 @@ class _Begin(betterproto.Message):
     website: str = betterproto.string_field(4)
 
 
+_Response = TypeVar("_Response", bound=betterproto.Message)
+
+
 def _auth_call(
-    method: str, request: betterproto.Message, *, timeout: float = 12
-) -> dict:
+    method: str, request: betterproto.Message, result: _Response, *, timeout: float = 12
+) -> _Response:
     encoded = base64.b64encode(betterproto.Message.__bytes__(request)).decode("ascii")
     request_http = urllib.request.Request(
         f"https://api.steampowered.com/IAuthenticationService/{method}/v1/",
@@ -58,17 +66,21 @@ def _auth_call(
         if len(raw) > 65536 or response.headers.get("x-eresult", "1") != "1":
             raise SessionUnavailable()
     if not raw:
-        return {}
+        return result
     if raw.startswith(b"{"):
         value = json.loads(raw)["response"]
         if not isinstance(value, dict):
             raise SessionUnavailable()
-        return value
-    response_type = {
-        "BeginAuthSessionViaQR": auth.BeginAuthSessionViaQrResponse,
-        "PollAuthSessionStatus": auth.PollAuthSessionStatusResponse,
-    }[method]
-    return response_type().parse(raw).to_dict(casing=betterproto.Casing.SNAKE)
+        if isinstance(result, auth.BeginAuthSessionViaQrResponse):
+            # betterproto's JSON bytes decoder silently discards non-base64 bytes.
+            request_id = base64.b64decode(value.pop("request_id"), validate=True)
+            result.from_dict(value)
+            result.request_id = request_id
+        else:
+            result.from_dict(value)
+    else:
+        result.parse(raw)
+    return result
 
 
 def _display_qr(url: str) -> None:
@@ -85,7 +97,7 @@ def _display_qr(url: str) -> None:
     code.print_ascii(invert=True)
 
 
-def _qr_tokens(timeout: float) -> dict:
+def _qr_refresh_token(timeout: float) -> str:
     deadline = time.monotonic() + timeout
     name = "Chivalry 2 server-browser verifier"
     response = _auth_call(
@@ -96,14 +108,16 @@ def _qr_tokens(timeout: float) -> dict:
             details=_Device(name=name, platform=1, os_type=-203),
             website="Client",
         ),
+        auth.BeginAuthSessionViaQrResponse(),
         timeout=min(12, timeout),
     )
     if time.monotonic() >= deadline:
         raise SessionUnavailable()
-    client_id = int(response["client_id"])
-    request_id = base64.b64decode(response["request_id"], validate=True)
-    interval = max(1.0, min(10.0, float(response.get("interval", 3))))
-    _display_qr(response["challenge_url"])
+    client_id = response.client_id
+    if not client_id or not response.request_id:
+        raise SessionUnavailable()
+    interval = max(1.0, min(10.0, response.interval or 3))
+    _display_qr(response.challenge_url)
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -111,18 +125,19 @@ def _qr_tokens(timeout: float) -> dict:
         result = _auth_call(
             "PollAuthSessionStatus",
             auth.PollAuthSessionStatusRequest(
-                client_id=client_id, request_id=request_id
+                client_id=client_id, request_id=response.request_id
             ),
+            auth.PollAuthSessionStatusResponse(),
             timeout=min(12, remaining),
         )
         if time.monotonic() >= deadline:
             raise SessionUnavailable()
-        if result.get("refresh_token") and result.get("access_token"):
-            return result
-        if result.get("new_client_id"):
-            client_id = int(result["new_client_id"])
-        if result.get("new_challenge_url"):
-            _display_qr(result["new_challenge_url"])
+        if result.refresh_token and result.access_token:
+            return validate_steam_token(result.refresh_token)
+        if result.new_client_id:
+            client_id = result.new_client_id
+        if result.new_challenge_url:
+            _display_qr(result.new_challenge_url)
         time.sleep(min(interval, max(0, deadline - time.monotonic())))
 
 
@@ -132,9 +147,9 @@ def bootstrap(timeout: float) -> None:
     existing = path.exists() or path.is_symlink()
     if existing:
         read_credentials(path)
-    tokens = _qr_tokens(timeout)
+    refresh_token = _qr_refresh_token(timeout)
     print("Steam approved. Acquiring the verifier session...")
-    session = asyncio.run(_login(tokens["refresh_token"]))
+    session = asyncio.run(_login(refresh_token))
     if expected_id and session["PlayFabId"] != expected_id.upper():
         raise SessionUnavailable()
     write_credentials(

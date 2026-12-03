@@ -18,7 +18,7 @@ from server_browser_backend.auth.verifier_session import (
 @pytest.mark.parametrize("pipe", [True, False])
 def test_child_outputs_only_requested_session_fields(monkeypatch, capsys, pipe):
     monkeypatch.setattr(logging, "disable", Mock())
-    monkeypatch.setattr(sys, "argv", ["helper", "session.json", "--stored-session"]
+    monkeypatch.setattr(sys, "argv", ["helper", "session.json", "--stored-session", "ABC"]
                         + (["--session-pipe"] if pipe else []))
     monkeypatch.setattr(steamio_login, "_stored_login", AsyncMock(return_value={
         "PlayFabId": "ABC", "SessionTicket": "private-ticket", "SteamRefreshToken": "private-refresh",
@@ -59,14 +59,15 @@ def test_token_file_is_private_bounded_and_not_a_symlink(tmp_path):
         (b"private-invalid", False),
     ],
 )
+@pytest.mark.parametrize("stored", [True, False])
 def test_child_uses_only_token_path_and_pins_account(
-    tmp_path, monkeypatch, output, accepted
+    tmp_path, monkeypatch, output, accepted, stored
 ):
     path = tmp_path / "token"
     path.write_text("private-refresh")
     run = Mock(return_value=subprocess.CompletedProcess([], 0, output))
     monkeypatch.setattr(subprocess, "run", run)
-    provider = steamio_login.SteamioSessionLogin(path, "abc")
+    provider = steamio_login.SteamioSessionLogin(path, "abc", stored_session=stored)
     if accepted:
         assert provider() == "private-ticket"
     else:
@@ -78,6 +79,7 @@ def test_child_uses_only_token_path_and_pins_account(
     assert run.call_args.kwargs["stdin"] is subprocess.DEVNULL
     assert run.call_args.kwargs["stderr"] is subprocess.DEVNULL
     assert "steamio_login" in run.call_args.args[0][2]
+    assert run.call_args.args[0][4:-1] == (["--stored-session", "ABC"] if stored else [])
 
 
 @pytest.mark.parametrize("fail", [False, True])

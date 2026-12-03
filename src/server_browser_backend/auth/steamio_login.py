@@ -27,7 +27,7 @@ class SteamioSessionLogin(_ChildSessionLogin):
     def __init__(
         self, token_file: Path, playfab_id: str, *, stored_session: bool = False
     ):
-        args = ("--stored-session",) if stored_session else ()
+        args = ("--stored-session", playfab_id.upper()) if stored_session else ()
         super().__init__(__name__, token_file, playfab_id, *args)
 
 
@@ -74,8 +74,10 @@ def _playfab_ticket(serialized: bytes) -> str:
     return serialized[4:].hex()
 
 
-async def _stored_login(path: Path) -> dict:
+async def _stored_login(path: Path, expected_id: str) -> dict:
     saved = read_credentials(path)
+    if saved["playfab_id"] != expected_id:
+        raise SessionUnavailable()
     value = await _login(saved["steam_refresh_token"])
     if value["PlayFabId"] != saved["playfab_id"]:
         raise SessionUnavailable()
@@ -96,12 +98,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Check headless verifier login.")
     parser.add_argument("token_file", type=Path)
     parser.add_argument("--session-pipe", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--stored-session", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--stored-session", metavar="PLAYFAB_ID", help=argparse.SUPPRESS)
     arguments = parser.parse_args()
     logging.disable(logging.CRITICAL)
     try:
-        if arguments.stored_session:
-            value = asyncio.run(_stored_login(arguments.token_file))
+        if arguments.stored_session is not None:
+            value = asyncio.run(_stored_login(arguments.token_file, arguments.stored_session))
         else:
             value = asyncio.run(_login(_read_token(arguments.token_file)))
     except Exception:
