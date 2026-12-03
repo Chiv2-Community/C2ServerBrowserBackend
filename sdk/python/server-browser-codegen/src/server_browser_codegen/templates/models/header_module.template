@@ -1,0 +1,41 @@
+"""Generated HTTP metadata; not JSON body models."""
+import builtins as _builtins
+from dataclasses import dataclass
+from enum import Enum
+import json
+import math
+import re
+from typing import Callable, ClassVar, Literal, cast
+from . import models as _models
+
+_HEADER_TEXT = re.compile($text_pattern)
+
+
+class ResponseHeaders:
+    """Typed metadata accepted by the generated server encoder."""
+    operation_id: ClassVar[str]
+
+
+@dataclass(frozen=True)
+class _HeaderField:
+    wire: str
+    kind: str
+    enum: tuple[str, ...] | None
+    enum_type: type[Enum] | None
+    default: str | int | float | bool | None
+
+
+@dataclass(frozen=True)
+class _RouteHeaders:
+    cls: type[ResponseHeaders]
+    fields: dict[str, _HeaderField]
+    responses: dict[str, tuple[str, ...]]
+
+
+$declarations
+__all__ = $exports
+
+$runtime
+
+_ROUTES: dict[str, _RouteHeaders] = {
+$descriptors}

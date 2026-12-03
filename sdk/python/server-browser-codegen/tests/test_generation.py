@@ -1,12 +1,48 @@
 """Verify drift detection without editing real generated sources."""
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
 from server_browser_codegen import generation
+
+
+def test_generated_fastapi_import_without_framework_header_extension(tmp_path):
+    contract = Path("assets/chiv2-server-browser-api.yaml")
+    _, spec = generation.load_contract(Path(__file__).resolve().parents[4])
+    del spec["x-framework-response-headers"]
+    spec["paths"]["/api/v1/servers"]["get"]["responses"]["200"]["headers"].update({
+        "X-Str": {"schema": {"type": "string"}},
+        "X-Models": {"schema": {"type": "boolean"}},
+        "X-Policy": {"$ref": "#/components/headers/PlayFabValidation"},
+    })
+    (tmp_path / contract.parent).mkdir()
+    (tmp_path / contract).write_text(yaml.safe_dump(spec))
+    generation.generate(tmp_path)
+    paths = [tmp_path / f"sdk/python/server-browser-{name}/src" for name in generation.PACKAGES]
+    subprocess.run(
+        [sys.executable, "-c", """
+from pathlib import Path
+import server_browser_fastapi.runtime as runtime
+import server_browser_models.response_headers as headers
+from typing import get_type_hints
+from server_browser_models.models import PlayFabValidation
+assert all(Path(module.__file__).is_relative_to(Path.cwd()) for module in (runtime, headers))
+hints = get_type_hints(headers.GetServersHeaders)
+assert hints["str"] == str | None and hints["models"] == bool | None
+assert hints["policy"] == PlayFabValidation | None
+message = {"type": "http.response.start", "status": 200, "headers": []}
+runtime.apply_framework_headers(message, headers.FrameworkResponseHeaders())
+assert message["headers"] == []
+"""],
+        cwd=tmp_path, env={**os.environ, "PYTHONPATH": os.pathsep.join(map(str, paths))},
+        check=True,
+    )
 
 
 def test_generated_drift_check_detects_missing_extra_and_edited_files(tmp_path):
@@ -64,10 +100,18 @@ def test_generated_drift_check_ignores_bytecode_but_compares_nested_sources(tmp_
 
 def test_templates_are_scoped_to_their_output_package(tmp_path):
     root = tmp_path / "repository with spaces"
-    config_path = generation.prepare_config(root, tmp_path / "staged")
+    (root / "assets").mkdir(parents=True)
+    (root / "assets/chiv2-server-browser-api.yaml").write_text(
+        (Path(__file__).resolve().parents[4] / "assets/chiv2-server-browser-api.yaml").read_text()
+    )
+    _, spec = generation.load_contract(root)
+    from server_browser_codegen.headers import metadata
+    original = json.dumps(spec, sort_keys=True)
+    config_path = generation.prepare_config(spec, tmp_path / "staged", metadata(spec))
+    assert json.dumps(spec, sort_keys=True) == original
     config = yaml.safe_load(config_path.read_text())
     templates = Path(config["templateDir"])
-    assert config["inputSpec"] == str(root / "assets/chiv2-server-browser-api.yaml")
+    assert config["inputSpec"] == str(tmp_path / "staged/schema.yaml")
     assert {path.name for path in templates.iterdir() if path.is_dir()} == set(generation.PACKAGES)
     for name, declaration in config["files"].items():
         owner = name.split("/", 1)[0]

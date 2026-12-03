@@ -5,7 +5,7 @@ description = "A server browser backend for unofficial chivalry2 servers. Keeps 
 authors = [{name = "Jacob Barber", email = "Jacoby6000@gmail.com"}]
 license = {text = "GPL3"}
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "server-browser-models==1.0.0",
     "server-browser-server==1.0.0",
@@ -15,7 +15,14 @@ dependencies = [
     "pygelf>=0.4.2",
     "PyJWT[crypto]>=2.15.0",
     "cryptography>=50.0.0",
+    "qrcode>=8.2,<9",
+    # fix/verifier-security: keep non-uv installers on the audited fork too.
+    "steamio @ git+https://github.com/Jacoby6000/steam.py.git@1b11de746005f2d262fd4d4cc5a89a1bc92f3daa",
 ]
+
+[project.scripts]
+server-browser = "server_browser_backend.__main__:main"
+server-browser-login = "server_browser_backend.auth.verifier_bootstrap:main"
 
 [dependency-groups]
 dev = [
@@ -28,6 +35,7 @@ dev = [
     "pyyaml==6.0.3",
     "openapi-spec-validator==0.7.2",
     "types-pyyaml>=6.0.12.20261111",
+    "types-qrcode>=8.2,<9",
     "httpx>=0.28,<1",
     "server-browser-client==1.0.0",
 ]
@@ -38,6 +46,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/server_browser_backend"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel.force-include]
 "assets/motd" = "server_browser_backend/assets/motd"

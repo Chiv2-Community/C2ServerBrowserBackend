@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from copy import deepcopy
 from collections.abc import Sequence
 from importlib.resources import files
 from importlib.resources.abc import Traversable
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import yaml
 from openapi_spec_validator import validate
+from server_browser_codegen.headers import RouteHeaders, metadata, normalize_response_headers, operations
 
 PACKAGES = ("models", "server", "fastapi", "client")
 BUILD_RESOURCES = {Path("contract.json"), Path("openapi.yaml")}
@@ -69,7 +71,7 @@ def copy_resources(source: Traversable, destination: Path) -> None:
             target.write_bytes(child.read_bytes())
 
 
-def prepare_config(root: Path, directory: Path) -> Path:
+def prepare_config(spec: dict, directory: Path, routes: Sequence[RouteHeaders]) -> Path:
     resources = files("server_browser_codegen")
     templates = directory / "templates"
     for name in PACKAGES:
@@ -79,14 +81,18 @@ def prepare_config(root: Path, directory: Path) -> Path:
     for name, source in ENTRYPOINTS.items():
         shutil.copyfile(templates / source, templates / name)
     config = yaml.safe_load(resources.joinpath("config.yaml").read_text())
-    config["inputSpec"] = str(root / "assets/chiv2-server-browser-api.yaml")
+    spec = deepcopy(spec)
+    normalize_response_headers(spec, routes)
+    schema = directory / "schema.yaml"
+    schema.write_text(yaml.safe_dump(spec, sort_keys=False))
+    config["inputSpec"] = str(schema)
     config["templateDir"] = str(templates)
     path = directory / "config.yaml"
     path.write_text(yaml.safe_dump(config, sort_keys=False))
     return path
 
 
-def prepare_packages(output: Path, spec: dict, contract_text: str) -> None:
+def prepare_packages(output: Path, spec: dict, contract_text: str, routes: Sequence[RouteHeaders] | None = None) -> None:
     """Partition generator output into the four SDK packages and normalize sources."""
     generated = output / "src/server_browser_models"
     # Keep the contract/bindings, not the generator's example application.
@@ -102,6 +108,9 @@ def prepare_packages(output: Path, spec: dict, contract_text: str) -> None:
         json.dumps(spec, indent=2, sort_keys=True) + "\n"
     )
     (generated / "openapi.yaml").write_text(contract_text)
+    from server_browser_codegen.headers import python_source
+
+    (generated / "response_headers.py").write_text(python_source(spec, routes))
     server = output / "src/server_browser_server"
     adapter = output / "src/server_browser_fastapi"
     for source in (generated / "apis").glob("*.py"):
@@ -125,16 +134,11 @@ def load_contract(root: Path) -> tuple[str, dict]:
     spec = yaml.safe_load(text)
     require_local_references(spec)
     validate(spec)
-    operations = [
-        operation
-        for path in spec["paths"].values()
-        for method, operation in path.items()
-        if method in {"get", "put", "post", "delete", "patch", "options", "head"}
-    ]
-    ids = [operation.get("operationId") for operation in operations]
+    found_operations = [operation for _, operation in operations(spec)]
+    ids = [operation.get("operationId") for operation in found_operations]
     if None in ids or len(set(ids)) != len(ids):
         raise ValueError("Each API operation must declare a unique operationId")
-    if any(len(operation.get("tags", [])) != 1 for operation in operations):
+    if any(len(operation.get("tags", [])) != 1 for operation in found_operations):
         raise ValueError(
             "Each API operation must declare exactly one handler-interface tag"
         )
@@ -163,9 +167,10 @@ def run_generator(arguments: Sequence[str], root: Path) -> None:
 def generate(root: Path, check: bool = False) -> None:
     root = root.resolve()
     text, spec = load_contract(root)
+    routes = metadata(spec)
     with tempfile.TemporaryDirectory(prefix="server-browser-codegen-") as directory:
         temporary = Path(directory)
-        config = prepare_config(root, temporary)
+        config = prepare_config(spec, temporary, routes)
         output = temporary / "generated"
         run_generator(
             [
@@ -178,7 +183,7 @@ def generate(root: Path, check: bool = False) -> None:
             ],
             root,
         )
-        prepare_packages(output, spec, text)
+        prepare_packages(output, spec, text, routes)
         for name in PACKAGES:
             source = output / f"src/server_browser_{name}"
             target = root / f"sdk/python/server-browser-{name}/src/server_browser_{name}"

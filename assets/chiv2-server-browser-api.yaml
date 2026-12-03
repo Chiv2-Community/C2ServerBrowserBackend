@@ -2,6 +2,12 @@ openapi: 3.0.0
 x-max-json-body-bytes: 1048576
 x-max-json-depth: 64
 x-json-body-timeout-seconds: 10
+x-framework-response-headers: &FrameworkResponseHeaders
+  X-PlayFab-Validation:
+    $ref: '#/components/headers/PlayFabValidation'
+  Access-Control-Expose-Headers:
+    $ref: '#/components/headers/PolicyExposure'
+x-framework-response-headers-description: These process-wide headers replace any existing values on every HTTP response, including unmatched routes, automatic OPTIONS, and unhandled errors. Operation responses declare the same headers explicitly.
 info:
   title: Server Browser API
   version: 1.0.0
@@ -15,6 +21,8 @@ paths:
       responses:
         default: &ApiError
           description: API error; JSON request bodies exceeding x-max-json-body-bytes return 413. Uploads exceeding x-json-body-timeout-seconds return 408. Nesting beyond x-max-json-depth or invalid Unicode returns 400. Debug deployments may include an additional stack trace.
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -22,11 +30,9 @@ paths:
         '200':
           description: Successful operation
           headers:
+            <<: *FrameworkResponseHeaders
             Cache-Control:
-              description: Key publication must not be retained by intermediary caches.
-              schema:
-                type: string
-                enum: [no-store]
+              $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
@@ -35,13 +41,13 @@ paths:
     post:
       operationId: issue_game_admission
       tags: [ApiV1]
-      summary: Issue a signed game admission after `PlayFab` account-control verification
+      summary: Issue a signed game admission with `PlayFab` account-control verification by default
       description: |
-        Consumes the account-control challenge and independently reads the claimant's public `PlayFab` commitment.
+        Consumes the account-control challenge and, by default, independently reads the claimant's public `PlayFab` commitment.
 
-        Only `PlayFab` account control is attested. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.
+        By default, only `PlayFab` account control is attested. Explicit isolated `--admission-mode self-signed` requires `--game-join-audience URL` and signs self-claimed identities without account-control verification. `--admission-mode disabled` disables issuance. No EOS proof, storefront association, account pin or account database is used. Reusable joining-player sessions and provider tokens are not accepted.
 
-        Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub, are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
+        Version-2 RS256 admission JWTs carry the verified `PlayFab` ID as sub (self-claimed in isolated offline mode), are bound to one fresh server registration UUID and expire within 60 seconds. Hosts validate locally and consume jti atomically; no redemption request is required. Proofs and raw JWTs must not be logged or persisted.
       requestBody:
         required: true
         content:
@@ -51,12 +57,11 @@ paths:
       responses:
         default: *ApiError
         '200':
-          description: Signed admission containing verified identities only
+          description: Signed admission containing a verified identity by default, or a self-claimed identity in isolated offline mode
           headers:
+            <<: *FrameworkResponseHeaders
             Cache-Control:
-              schema:
-                type: string
-                enum: [no-store]
+              $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
@@ -64,6 +69,7 @@ paths:
   /api/v1/auth/challenge:
     post:
       operationId: begin_game_join_challenge
+      x-response-body-limit: 65536
       tags: [ApiV1]
       summary: Begin a `PlayFab` public-data account-control challenge
       description: |
@@ -81,10 +87,9 @@ paths:
         '200':
           description: Pending challenge; not an authenticated identity or join grant
           headers:
+            <<: *FrameworkResponseHeaders
             Cache-Control:
-              schema:
-                type: string
-                enum: [no-store]
+              $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
@@ -98,6 +103,8 @@ paths:
         default: *ApiError
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             text/yaml:
               schema:
@@ -111,6 +118,8 @@ paths:
         default: *ApiError
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -130,18 +139,24 @@ paths:
         default: *ApiError
         '400':
           description: Invalid registration
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '429':
           description: Global or source-IP registration capacity exhausted. Retry after registrations expire or are deleted.
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '201':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -174,6 +189,8 @@ paths:
       responses:
         '401':
           description: Registration invalidated after the requester IP changed.
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -181,24 +198,32 @@ paths:
         default: *ApiError
         '400':
           description: Something in your request is malformed
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '403':
           description: You did something you're not allowed to do with the parameters provided.
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '404':
           description: Server not registered
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -224,24 +249,32 @@ paths:
         default: *ApiError
         '400':
           description: Something in your request is malformed
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '404':
           description: Server not registered
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '403':
           description: Invalid key provided
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -267,6 +300,8 @@ paths:
       responses:
         '401':
           description: Registration invalidated after the requester IP changed.
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -274,24 +309,32 @@ paths:
         default: *ApiError
         '400':
           description: Something in your request is malformed
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '403':
           description: You did something you're not allowed to do with the parameters provided.
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '404':
           description: Server not registered
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -313,6 +356,8 @@ paths:
         default: *ApiError
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -333,12 +378,16 @@ paths:
         default: *ApiError
         '403':
           description: Invalid admin key
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -364,18 +413,24 @@ paths:
         default: *ApiError
         '400':
           description: Invalid IP address
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '403':
           description: Invalid admin key
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -400,6 +455,8 @@ paths:
       responses:
         '400':
           description: Invalid request
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -407,12 +464,16 @@ paths:
         default: *ApiError
         '403':
           description: Invalid admin key
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -433,12 +494,16 @@ paths:
         default: *ApiError
         '403':
           description: Invalid admin key
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -465,18 +530,24 @@ paths:
         default: *ApiError
         '400':
           description: Invalid IP address
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '403':
           description: Invalid admin key
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -502,6 +573,8 @@ paths:
       responses:
         '400':
           description: Invalid request
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -509,12 +582,16 @@ paths:
         default: *ApiError
         '403':
           description: Invalid admin key
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -528,6 +605,8 @@ paths:
         default: *ApiError
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -547,6 +626,8 @@ paths:
         default: *ApiError
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
@@ -566,24 +647,53 @@ paths:
         default: *ApiError
         '400':
           description: Missing or invalid JSON body
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '404':
           description: Lobby does not exist
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlayfabErrorResponse'
         '200':
           description: Successful operation
+          headers:
+            <<: *FrameworkResponseHeaders
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlayfabMatchmakeResponse'
 components:
+  headers:
+    NoStore:
+      description: Admission metadata must not be retained by caches.
+      schema:
+        $ref: '#/components/schemas/NoStore'
+    PolicyExposure:
+      description: Browser clients may read the account-control policy header.
+      schema:
+        $ref: '#/components/schemas/PolicyExposure'
+    PlayFabValidation:
+      description: Account-control policy. Missing, unknown, or repeated values require verification.
+      schema:
+        $ref: '#/components/schemas/PlayFabValidation'
   schemas:
+    NoStore:
+      type: string
+      enum: [no-store]
+    PolicyExposure:
+      type: string
+      enum: [X-PlayFab-Validation]
+    PlayFabValidation:
+      type: string
+      enum: [enabled, disabled]
+      default: enabled
     GameAdmissionClaims:
       type: object
       additionalProperties: false
@@ -662,7 +772,7 @@ components:
           type: string
           minLength: 1
           maxLength: 2048
-          description: Canonical configured backend URL, without trailing slash; must match `GAME_JOIN_AUDIENCE`.
+          description: Canonical configured backend URL, without trailing slash; must match `--game-join-audience`.
         target_ip:
           type: string
           format: ip-address

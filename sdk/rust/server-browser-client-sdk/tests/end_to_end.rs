@@ -69,7 +69,7 @@ async fn registration_sdk_against_python_backend() {
         .set_update(UpdateRegisteredServer::new(2, 32, "next".into()))
         .unwrap();
     assert_eq!(registration.poll().await, Ok(Event::Updated));
-    let listing = api::get_servers(&configuration).await.unwrap();
+    let listing = api::get_servers(&configuration).await.unwrap().body;
     let value = serde_json::to_value(&listing.servers[0]).unwrap();
     assert_eq!(value["unique_id"], id);
     assert_eq!(value["player_count"], 2);
@@ -81,6 +81,7 @@ async fn registration_sdk_against_python_backend() {
     assert!(api::get_servers(&configuration)
         .await
         .unwrap()
+        .body
         .servers
         .is_empty());
 
@@ -105,6 +106,7 @@ async fn registration_sdk_against_python_backend() {
     assert!(api::get_servers(&configuration)
         .await
         .unwrap()
+        .body
         .servers
         .is_empty());
 }
@@ -148,7 +150,7 @@ async fn metadata_updates_renew_lease_without_heartbeats() {
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
     assert!(updates >= 5);
-    let listing = api::get_servers(&configuration).await.unwrap();
+    let listing = api::get_servers(&configuration).await.unwrap().body;
     assert_eq!(listing.servers.len(), 1);
     let server = serde_json::to_value(&listing.servers[0]).unwrap();
     assert_eq!(server["unique_id"], id);
@@ -159,6 +161,7 @@ async fn metadata_updates_renew_lease_without_heartbeats() {
     assert!(api::get_servers(&configuration)
         .await
         .unwrap()
+        .body
         .servers
         .is_empty());
 }

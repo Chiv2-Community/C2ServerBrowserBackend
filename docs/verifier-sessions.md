@@ -1,0 +1,118 @@
+# Verifier sessions
+
+Only `--admission-mode verified` (the default) requires the backend to have its
+own PlayFab verifier session. Joining players
+never supply this session. Use a dedicated Steam account already linked to
+Chivalry 2's PlayFab title; bootstrap never creates or links accounts.
+
+The verifier Steam account must **own Chivalry 2 and have launched it at least
+once** before provisioning a verifier session.
+
+## Terminal QR login
+
+Choose a credential file and run the interactive login command:
+
+```sh
+export STEAM_SESSION_FILE="$PWD/config/verifier-session.json"
+uv run --locked server-browser-login
+```
+
+Scan the terminal QR code with Steam Mobile and approve the dedicated account.
+The command waits up to five minutes; `--timeout 120` changes that deadline.
+Replacement QR challenges are rendered again while approval is pending.
+
+After approval, the command acquires a PlayFab session and atomically writes:
+
+- Steam refresh token. Older files containing a Steam access token are still
+  readable; the next successful login or renewal drops it.
+- PlayFab session ticket and account ID.
+- Session creation time for renewal scheduling.
+
+The file is owned by the process user and has mode `0600`. Nothing is saved
+before approval and successful PlayFab exchange. A failed login leaves existing
+credentials intact. If two first logins overlap, only one creates the file.
+
+To switch accounts, run the QR command again and approve the new account.
+If `GAME_JOIN_VERIFIER_PLAYFAB_ID` is set, update it to the new ID or unset it
+for both the command and the backend. Restart the backend after switching:
+it caches its session and expected account at startup. An in-flight renewal
+cannot overwrite the newly approved credentials.
+
+Keep this file outside source control, logs, and container images. The default
+location is `$CONFIG_DIR/verifier-session.json`, or `config/verifier-session.json`
+when `CONFIG_DIR` is unset. That default path is excluded from Git and Docker
+build contexts; custom paths must also be kept out of build contexts.
+
+## Start the backend
+
+Use the same file and configure the backend's public audience:
+
+```sh
+export STEAM_SESSION_FILE="$PWD/config/verifier-session.json"
+./run.sh --game-join-audience https://browser.example
+```
+
+Alternatively, run `uv run --locked server-browser --game-join-audience https://browser.example`.
+
+Startup rejects missing, malformed, shared-readable, symlinked, or mismatched
+credential files. A fresh saved PlayFab session is reused. On scheduled renewal
+or explicit rejection, the backend uses the saved Steam refresh token, pins the
+saved PlayFab account, and atomically updates the session file after success.
+Mount its directory writable and run bootstrap and server as the same user.
+
+Renewal is single-flight within the backend process. Keep `UVICORN_WORKERS=1`;
+registrations, signing keys, and renewal coordination are process-local.
+`GAME_JOIN_VERIFIER_REFRESH_SECONDS` defaults to 3,600 and accepts 60–21,600.
+Failed refreshes retain the prior session until PlayFab rejects it; retries are
+bounded and backed off. No interactive prompt is allowed during server startup
+or renewal. Re-run the QR command if Steam revokes the refresh token.
+
+To run only the server browser without PlayFab-backed game admission:
+
+```sh
+./run.sh --admission-mode disabled
+```
+
+This explicitly disables game admission. It does not issue admission proofs for
+unverified players. Other command-line arguments are forwarded to Uvicorn.
+
+## Containers
+
+Bootstrap using the same image and configuration volume as the server:
+
+```sh
+mkdir -p config
+docker run --rm -it \
+  -e STEAM_SESSION_FILE=/config/verifier-session.json \
+  -v "$PWD/config:/config" \
+  --entrypoint server-browser-login \
+  ghcr.io/chiv2-community/c2serverbrowserbackend:latest
+```
+
+Start the server with that volume, `STEAM_SESSION_FILE` and
+`--game-join-audience https://browser.example` after the image name.
+Do not mount only the file: atomic replacement and renewal require a writable
+directory. No Steam desktop client or native Steamworks library is needed for
+QR/headless mode.
+
+## Other credential sources
+
+Existing alternatives remain available, but must not be combined with an explicit
+`STEAM_SESSION_FILE`:
+
+- `GAME_JOIN_VERIFIER_SESSION_TICKET`: static PlayFab session; cannot renew.
+- `GAME_JOIN_VERIFIER_STEAM_LIBRARY` plus `GAME_JOIN_VERIFIER_PLAYFAB_ID`:
+  native Steam provider; requires a signed-in Steam client and an operator-supplied
+  Steamworks library.
+- `GAME_JOIN_VERIFIER_STEAM_REFRESH_TOKEN_FILE` plus
+  `GAME_JOIN_VERIFIER_PLAYFAB_ID`: legacy private raw-token file.
+
+Managed alternatives acquire a session during startup; acquisition failure stops
+startup in verified mode. For admission tests without credentials, use
+[self-signed mode](offline-game-admission.md#isolated-tests-without-playfab).
+
+The audited steamio fork is pinned in `pyproject.toml` and `uv.lock`. PlayFab
+ticket adaptation remains in the backend; library serialization is unchanged.
+QR provisioning and renewal have offline regression coverage. Complete
+unattended deployment, natural long-duration expiry, and Steam account recovery
+still require deployment validation.

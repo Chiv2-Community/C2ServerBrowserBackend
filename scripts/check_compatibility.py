@@ -29,17 +29,19 @@ import sys
 from unittest.mock import patch
 from cryptography.hazmat.primitives import serialization
 
-from server_browser_backend.main import app
 from server_browser_backend.routes import api_v1, chiv2_compat
 import server_browser_backend.server_list as registry
 
 if sys.argv[1] == "flask":
+    from server_browser_backend.main import app
     from server_browser_backend.routes import shared
     server_list = shared.server_list
     token_reissuer = shared.token_reissuer
     ban_list = shared.ban_list
     key_header, admin_header, admin_key = shared.KEY_HEADER, shared.ADMIN_KEY_HEADER, shared.ADMIN_KEY
 else:
+    from server_browser_backend.main import create_unvalidated_app
+    app = create_unvalidated_app()
     from server_browser_backend.routes.shared import KEY_HEADER, ADMIN_KEY_HEADER
     server_list = app.browser_api.server_list
     ban_list = app.browser_api.ban_list

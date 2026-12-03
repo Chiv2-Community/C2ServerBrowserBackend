@@ -19,7 +19,7 @@ pub struct GameJoinChallengeRequest {
     /// Lowercase SHA-256 of the client's private 43-character base64url completion secret, hashed as ASCII.
     #[serde(rename = "commitment")]
     pub commitment: String,
-    /// Canonical configured backend URL, without trailing slash; must match `GAME_JOIN_AUDIENCE`.
+    /// Canonical configured backend URL, without trailing slash; must match `--game-join-audience`.
     #[serde(rename = "audience")]
     pub audience: String,
     #[serde(rename = "target_ip")]

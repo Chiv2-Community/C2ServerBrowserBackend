@@ -1,7 +1,8 @@
 """Generated from OpenAPI. DO NOT EDIT; run uv run server-browser-codegen."""
 from __future__ import annotations
 
-from pydantic import Field
+{{#models}}{{#model}}{{#isEnum}}from enum import Enum
+{{/isEnum}}{{/model}}{{/models}}from pydantic import Field
 from typing import Any, Dict, List, Optional, Union
 {{#imports}}
 {{{import}}}
@@ -13,6 +14,13 @@ from {{packageName}}.runtime import WireModel
 
 {{#models}}
 {{#model}}
+{{#isEnum}}
+class {{classname}}(str, Enum):
+{{#allowableValues}}{{#enumVars}}
+    {{name}} = {{{value}}}
+{{/enumVars}}{{/allowableValues}}
+{{/isEnum}}
+{{^isEnum}}
 {{#anyOf}}
 {{#-first}}
 {{classname}} = Union[
@@ -31,5 +39,6 @@ class {{classname}}({{#vendorExtensions.x-python-parent}}{{name}}{{/vendorExtens
     pass
 {{/vars}}
 {{/anyOf}}
+{{/isEnum}}
 {{/model}}
 {{/models}}

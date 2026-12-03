@@ -1,8 +1,13 @@
 # Unchained authentication
 
-Steam and Epic clients use the same admission protocol. The only authoritative
-player identity is the PlayFab account whose control the backend verifies.
+The sequence below describes `--admission-mode verified` (the default) for both
+Steam and Epic clients. The authoritative player identity is the PlayFab account
+whose control the backend verifies.
 Storefront login remains game-managed; it is not an additional admission proof.
+
+In [self-signed mode](offline-game-admission.md#isolated-tests-without-playfab),
+the backend still signs the ticket, but its `sub` is a self-claimed account ID.
+Use a separate issuer for isolated tests. In `disabled` mode the backend issues no tickets.
 
 ## Registration and joining
 

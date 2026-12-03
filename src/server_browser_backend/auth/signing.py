@@ -50,7 +50,7 @@ class SigningKeys:
     def issue_game_admission(
         self, *, issuer: str, server_id: str, playfab_id: str
     ) -> tuple[str, int]:
-        """Internal boundary: callers must verify PlayFab account control first."""
+        """Callers must verify account control unless isolated offline mode is explicit."""
         parsed = urlsplit(issuer)
         try:
             loopback = ip_address(parsed.hostname or "").is_loopback

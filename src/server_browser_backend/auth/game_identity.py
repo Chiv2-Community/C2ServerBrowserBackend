@@ -1,7 +1,7 @@
 """Verify public account-control proofs, never a joining player's credential.
 
 Upstream contract: PlayFab/API_Specs@80e104aa, Client/GetUserData.
-The independent verifier session is operator-provisioned, not client supplied.
+The independent verifier session is backend-owned, never client supplied.
 """
 
 from __future__ import annotations
@@ -14,6 +14,12 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
+from server_browser_backend.auth.verifier_session import (
+    ManagedVerifierSession,
+    SessionUnavailable,
+    valid_session,
+)
+
 
 class InvalidGameCredential(Exception):
     """Rejected account-control proof; never includes secrets."""
@@ -21,6 +27,10 @@ class InvalidGameCredential(Exception):
 
 class GameIdentityUnavailable(Exception):
     """Verification could not complete. Never treat this as authenticated."""
+
+
+class _SessionRejected(GameIdentityUnavailable):
+    """PlayFab explicitly rejected the verifier's legacy session ticket."""
 
 
 @dataclass(frozen=True)
@@ -45,7 +55,11 @@ class PlayFabIdentityVerifier:
     """Fixed HTTPS public-data reader using the verifier's own bearer credential."""
 
     def __init__(
-        self, session_ticket: str, title_id: str = "EBF8D", *, timeout: float = 5
+        self,
+        session_ticket: str | ManagedVerifierSession,
+        title_id: str = "EBF8D",
+        *,
+        timeout: float = 5,
     ):
         if (
             not isinstance(title_id, str)
@@ -54,10 +68,8 @@ class PlayFabIdentityVerifier:
             raise ValueError("Invalid PlayFab title ID")
         if not 0 < timeout <= 30:
             raise ValueError("Invalid verification timeout")
-        if (
-            not isinstance(session_ticket, str)
-            or not 1 <= len(session_ticket) <= 8192
-            or any(not 33 <= ord(char) <= 126 for char in session_ticket)
+        if not isinstance(session_ticket, ManagedVerifierSession) and not valid_session(
+            session_ticket
         ):
             raise ValueError("Invalid verifier session configuration")
         self._session_ticket = session_ticket
@@ -68,13 +80,32 @@ class PlayFabIdentityVerifier:
         )
 
     def _call(self, operation: str, body: dict) -> dict:
+        session = self._session_ticket
+        if isinstance(session, str):
+            return self._request(operation, body, session)
+        try:
+            ticket = session.ticket()
+            try:
+                return self._request(operation, body, ticket)
+            except _SessionRejected:
+                session.invalidate(ticket)
+            ticket = session.ticket()
+            try:
+                return self._request(operation, body, ticket)
+            except _SessionRejected:
+                session.invalidate(ticket, cooldown=True)
+                raise
+        except SessionUnavailable:
+            raise GameIdentityUnavailable("Verifier login unavailable") from None
+
+    def _request(self, operation: str, body: dict, ticket: str) -> dict:
         # Operations are selected internally, never from a client-supplied URL.
         request = urllib.request.Request(
             self.url.rsplit("/", 1)[0] + "/" + operation,
             data=json.dumps(body).encode(),
             headers={
                 "Content-Type": "application/json",
-                "X-Authorization": self._session_ticket,
+                "X-Authorization": ticket,
             },
         )
         try:
@@ -87,9 +118,26 @@ class PlayFabIdentityVerifier:
             if len(response_body) > 65536:
                 raise GameIdentityUnavailable("Game identity response exceeds limit")
         except urllib.error.HTTPError as error:
-            # Do not retain upstream error bodies or credential-bearing exceptions.
-            error.close()
-            # These reject the verifier's login or title policy, not the claimant.
+            # Only explicit legacy-session failures trigger re-login. Policy
+            # rejection, throttling and dependency outages must not churn logins.
+            try:
+                with error:
+                    raw = error.read(65537)
+                payload = json.loads(raw) if len(raw) <= 65536 else None
+                rejected = (
+                    error.code in {400, 401, 403}
+                    and isinstance(payload, dict)
+                    and type(payload.get("errorCode")) is int
+                    and payload["errorCode"] in {1074, 1100}
+                    and payload.get("error")
+                    == {1074: "NotAuthenticated", 1100: "InvalidSessionTicket"}[
+                        payload["errorCode"]
+                    ]
+                )
+            except (ValueError, OSError, http.client.HTTPException, RecursionError):
+                rejected = False
+            if rejected:
+                raise _SessionRejected("Verifier session rejected") from None
             raise GameIdentityUnavailable(
                 "Game identity verification unavailable"
             ) from None

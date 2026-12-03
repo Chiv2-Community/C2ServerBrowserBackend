@@ -1,5 +1,7 @@
 .vscode
 .idea
+/config/verifier-session.json
+**/.verifier-session-*
 # Local decision records; do not force-add these files.
 annals/
 /sdk/python/server-browser-models/src/server_browser_models/contract.json

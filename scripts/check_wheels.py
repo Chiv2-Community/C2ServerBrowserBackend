@@ -33,7 +33,8 @@ assert not any(name.startswith("server_browser_backend") for name in sys.modules
 assert files("server_browser_models").joinpath("py.typed").is_file()
 from importlib.util import find_spec
 assert find_spec("server_browser_codegen") is None
-from server_browser_backend.main import app
+from server_browser_backend.main import create_unvalidated_app
+app = create_unvalidated_app()
 import json
 import socket
 import threading

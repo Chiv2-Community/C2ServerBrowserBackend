@@ -1,21 +1,31 @@
 //! Shared protocol errors and generated operations.
 use std::fmt;
 
+#[derive(Debug)]
+pub struct ApiResponse<B, H> {
+    pub body: B,
+    pub headers: H,
+    pub raw_headers: reqwest::header::HeaderMap,
+    pub status: reqwest::StatusCode,
+}
+
 #[derive(Debug, Clone)]
-pub struct ResponseContent<T> {
+pub struct ResponseContent<T, H = ()> {
     pub status: reqwest::StatusCode,
     pub content: String,
     pub entity: Option<T>,
+    pub headers: H,
+    pub raw_headers: reqwest::header::HeaderMap,
 }
 
 #[derive(Debug)]
-pub enum Error<T> {
+pub enum Error<T, H = ()> {
     Reqwest(reqwest::Error),
     Serde(serde_json::Error),
-    ResponseError(Box<ResponseContent<T>>),
+    ResponseError(Box<ResponseContent<T, H>>),
 }
 
-impl<T> fmt::Display for Error<T> {
+impl<T, H> fmt::Display for Error<T, H> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Reqwest(error) => write!(formatter, "HTTP error: {error}"),
@@ -25,7 +35,7 @@ impl<T> fmt::Display for Error<T> {
     }
 }
 
-impl<T: fmt::Debug> std::error::Error for Error<T> {
+impl<T: fmt::Debug, H: fmt::Debug> std::error::Error for Error<T, H> {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Reqwest(error) => Some(error),
@@ -35,13 +45,13 @@ impl<T: fmt::Debug> std::error::Error for Error<T> {
     }
 }
 
-impl<T> From<reqwest::Error> for Error<T> {
+impl<T, H> From<reqwest::Error> for Error<T, H> {
     fn from(error: reqwest::Error) -> Self {
         Self::Reqwest(error)
     }
 }
 
-impl<T> From<serde_json::Error> for Error<T> {
+impl<T, H> From<serde_json::Error> for Error<T, H> {
     fn from(error: serde_json::Error) -> Self {
         Self::Serde(error)
     }
