@@ -132,7 +132,7 @@ def _qr_refresh_token(timeout: float) -> str:
         )
         if time.monotonic() >= deadline:
             raise SessionUnavailable()
-        if result.refresh_token and result.access_token:
+        if result.refresh_token:
             return validate_steam_token(result.refresh_token)
         if result.new_client_id:
             client_id = result.new_client_id

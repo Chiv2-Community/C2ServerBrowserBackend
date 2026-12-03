@@ -59,9 +59,8 @@ def test_qr_polling_handles_rotated_challenges(monkeypatch):
             ),
             auth.PollAuthSessionStatusResponse(
                 new_client_id=13, new_challenge_url="https://s.team/q/second",
-                refresh_token="incomplete",
             ),
-            auth.PollAuthSessionStatusResponse(refresh_token="private-refresh", access_token="private-access"),
+            auth.PollAuthSessionStatusResponse(refresh_token="private-refresh"),
         ]
     )
     requests = []
@@ -88,7 +87,7 @@ def test_qr_polling_handles_rotated_challenges(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "phase", ["begin", "display", "poll", "poll-overrun", "cancel", "approved"]
+    "phase", ["begin", "display", "poll", "poll-overrun", "cancel", "invalid", "approved"]
 )
 @pytest.mark.parametrize("cached", [False, True])
 def test_approval_budget_at_http_boundary(tmp_path, monkeypatch, phase, cached):
@@ -125,8 +124,7 @@ def test_approval_budget_at_http_boundary(tmp_path, monkeypatch, phase, cached):
                 raise KeyboardInterrupt()
             clock[0] = {"poll": 1, "poll-overrun": 12}.get(phase, 0.75)
             payload = {
-                "refresh_token": "private-refresh",
-                "access_token": "private-access",
+                "refresh_token": "invalid token" if phase == "invalid" else "private-refresh",
             }
         response = MagicMock()
         response.headers = {"x-eresult": "1"}
