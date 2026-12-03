@@ -33,11 +33,11 @@ class BaseApiV1Api(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def issue_game_admission(self, request: RequestContext, *, game_admission_request: GameAdmissionRequest) -> ApiResponse[StatusResponse] | ApiResponse[GameAdmissionResponse] | ApiResponse[StatusResponse]:
+    def issue_game_admission(self, request: RequestContext, *, game_admission_request: GameAdmissionRequest) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[GameAdmissionResponse] | ApiResponse[StatusResponse]:
         raise NotImplementedError
 
     @abstractmethod
-    def begin_game_join_challenge(self, request: RequestContext, *, game_join_challenge_request: GameJoinChallengeRequest) -> ApiResponse[StatusResponse] | ApiResponse[GameJoinChallengeResponse] | ApiResponse[StatusResponse]:
+    def begin_game_join_challenge(self, request: RequestContext, *, game_join_challenge_request: GameJoinChallengeRequest) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[GameJoinChallengeResponse] | ApiResponse[StatusResponse]:
         raise NotImplementedError
 
     @abstractmethod
@@ -61,7 +61,7 @@ class BaseApiV1Api(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def heartbeat(self, request: RequestContext, *, x_chiv2_server_browser_key: str | None, server_id: str) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[UpdateResponse] | ApiResponse[StatusResponse]:
+    def heartbeat(self, request: RequestContext, *, x_chiv2_server_browser_key: str | None, server_id: str) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[UpdateResponse] | ApiResponse[StatusResponse]:
         raise NotImplementedError
 
     @abstractmethod

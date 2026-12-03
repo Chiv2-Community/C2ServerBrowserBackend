@@ -40,6 +40,7 @@ paths:
   /api/v1/auth/token:
     post:
       operationId: issue_game_admission
+      x-requests-per-minute-per-ip: 5
       tags: [ApiV1]
       summary: Issue a signed game admission with `PlayFab` account-control verification by default
       description: |
@@ -58,6 +59,18 @@ paths:
               $ref: '#/components/schemas/GameAdmissionRequest'
       responses:
         default: *ApiError
+        '429': &ThrottledResponse
+          description: Request limit or admission capacity exceeded. Retry-After is provided for request throttling.
+          headers:
+            <<: *FrameworkResponseHeaders
+            Retry-After: &RetryAfterHeader
+              description: Seconds until a request can be retried.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
         '403': &BannedAdmissionResponse
           description: Source IP or PlayFab ID is banned
           headers:
@@ -79,6 +92,7 @@ paths:
   /api/v1/auth/challenge:
     post:
       operationId: begin_game_join_challenge
+      x-requests-per-minute-per-ip: 5
       x-response-body-limit: 65536
       tags: [ApiV1]
       summary: Begin a `PlayFab` public-data account-control challenge
@@ -95,6 +109,7 @@ paths:
       responses:
         default: *ApiError
         '403': *BannedAdmissionResponse
+        '429': *ThrottledResponse
         '200':
           description: Pending challenge; not an authenticated identity or join grant
           headers:
@@ -137,6 +152,7 @@ paths:
                 $ref: '#/components/schemas/ServerListResponse'
     post:
       operationId: register
+      x-requests-per-minute-per-ip: 5
       tags: [ApiV1]
       summary: Register a game server
       description: Bounded by global and source-IP registration quotas; capacity rejection does not evict existing registrations.
@@ -157,9 +173,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/StatusResponse'
         '429':
-          description: Global or source-IP registration capacity exhausted. Retry after registrations expire or are deleted.
+          description: Request limit or registration capacity exceeded. Retry-After is provided for request throttling.
           headers:
             <<: *FrameworkResponseHeaders
+            Retry-After: *RetryAfterHeader
           content:
             application/json:
               schema:
@@ -293,6 +310,7 @@ paths:
   /api/v1/servers/{server_id}/heartbeat:
     post:
       operationId: heartbeat
+      x-requests-per-minute-per-ip: 60
       tags: [ApiV1]
       summary: Send a keepalive signal to stay on the server list
       parameters:
@@ -309,6 +327,15 @@ paths:
             type: string
           required: true
       responses:
+        '429':
+          description: Request limit exceeded.
+          headers:
+            <<: *FrameworkResponseHeaders
+            Retry-After: *RetryAfterHeader
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
         '401':
           description: Registration invalidated after the requester IP changed.
           headers:

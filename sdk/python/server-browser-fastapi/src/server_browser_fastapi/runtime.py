@@ -1,8 +1,13 @@
 """Generated FastAPI transport support. DO NOT EDIT."""
+from collections import deque
 from functools import lru_cache
+from ipaddress import IPv6Address, ip_address
 import json
 from itertools import chain
+from math import ceil
 import re
+from threading import Lock
+from time import monotonic
 from typing import Any
 
 from anyio import fail_after
@@ -29,6 +34,48 @@ class PayloadTooLarge(Exception):
 
 class JsonBodyTimeout(Exception):
     pass
+
+
+class OperationThrottle:
+    """Bounded, process-local rolling window for one operation."""
+
+    def __init__(self, limit: int, *, capacity: int = 65_536):
+        self._limit = limit
+        self._capacity = capacity
+        self._events: deque[tuple[float, str]] = deque()
+        self._by_ip: dict[str, deque[float]] = {}
+        self._lock = Lock()
+
+    def retry_after(self, client_ip: str) -> int | None:
+        try:
+            address = ip_address(client_ip)
+        except ValueError:
+            key = ""  # Missing or invalid peer addresses share one budget.
+        else:
+            mapped = address.ipv4_mapped if isinstance(address, IPv6Address) else None
+            key = str(mapped or address)
+        with self._lock:
+            now = monotonic()
+            while self._events and self._events[0][0] <= now:
+                _, expired_ip = self._events.popleft()
+                expired_bucket = self._by_ip[expired_ip]
+                expired_bucket.popleft()
+                if not expired_bucket:
+                    del self._by_ip[expired_ip]
+            bucket = self._by_ip.get(key)
+            retry_at = now
+            if bucket is not None and len(bucket) >= self._limit:
+                retry_at = bucket[0]
+            if len(self._events) >= self._capacity:
+                retry_at = max(retry_at, self._events[0][0])
+            if retry_at > now:
+                return ceil(retry_at - now)
+            expires = now + 60
+            if bucket is None:
+                bucket = self._by_ip[key] = deque()
+            bucket.append(expires)
+            self._events.append((expires, key))
+            return None
 
 
 def validate_json_values(value: Any, max_depth: int) -> None:

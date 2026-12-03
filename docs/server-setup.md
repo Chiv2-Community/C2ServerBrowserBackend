@@ -149,3 +149,15 @@ The backend keeps IPs in `$CONFIG_DIR/ban_list.txt` and account IDs in
 `$CONFIG_DIR/playfab_ban_list.txt`, one per line. A banned source IP or PlayFab ID is rejected
 at challenge creation and again at ticket issuance. This does not revoke
 tickets already issued or add account checks to legacy matchmaking.
+
+## Request throttling
+
+Each client IP has a separate rolling 60-second budget for each operation:
+60 heartbeats, 5 registrations, 5 admission challenges, and 5 admission token
+requests. Attempts count even if the request body or credentials are invalid.
+Rate-limited responses return `429` and `Retry-After` in seconds. Existing
+registration and admission capacity limits still apply.
+
+Servers behind the same public IP share the heartbeat and registration budgets.
+Limits apply per backend process, not across replicas. Client IPs use the
+existing trusted-proxy configuration. Other endpoints have no request throttle.

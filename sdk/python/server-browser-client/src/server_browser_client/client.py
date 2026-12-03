@@ -14,10 +14,10 @@ class Client(ClientTransport):
     def jwks(self) -> ClientResponse[JwksResponse | StatusResponse, JwksHeaders]:
         return self._request("jwks", parameters={ })
 
-    def issue_game_admission(self, *, game_admission_request: GameAdmissionRequest) -> ClientResponse[StatusResponse | GameAdmissionResponse | StatusResponse, IssueGameAdmissionHeaders]:
+    def issue_game_admission(self, *, game_admission_request: GameAdmissionRequest) -> ClientResponse[StatusResponse | StatusResponse | GameAdmissionResponse | StatusResponse, IssueGameAdmissionHeaders]:
         return self._request("issue_game_admission", parameters={ }, body=game_admission_request)
 
-    def begin_game_join_challenge(self, *, game_join_challenge_request: GameJoinChallengeRequest) -> ClientResponse[StatusResponse | GameJoinChallengeResponse | StatusResponse, BeginGameJoinChallengeHeaders]:
+    def begin_game_join_challenge(self, *, game_join_challenge_request: GameJoinChallengeRequest) -> ClientResponse[StatusResponse | StatusResponse | GameJoinChallengeResponse | StatusResponse, BeginGameJoinChallengeHeaders]:
         return self._request("begin_game_join_challenge", parameters={ }, body=game_join_challenge_request)
 
     def send_swagger(self) -> ClientResponse[str | StatusResponse, SendSwaggerHeaders]:
@@ -35,7 +35,7 @@ class Client(ClientTransport):
     def delete_server(self, *, x_chiv2_server_browser_key: str | Unset = UNSET, server_id: str) -> ClientResponse[StatusResponse | StatusResponse | StatusResponse | StatusResponse | StatusResponse, DeleteServerHeaders]:
         return self._request("delete_server", parameters={ "X-CHIV2-SERVER-BROWSER-KEY": x_chiv2_server_browser_key, "server_id": server_id, })
 
-    def heartbeat(self, *, x_chiv2_server_browser_key: str | Unset = UNSET, server_id: str) -> ClientResponse[StatusResponse | StatusResponse | StatusResponse | StatusResponse | UpdateResponse | StatusResponse, HeartbeatHeaders]:
+    def heartbeat(self, *, x_chiv2_server_browser_key: str | Unset = UNSET, server_id: str) -> ClientResponse[StatusResponse | StatusResponse | StatusResponse | StatusResponse | StatusResponse | UpdateResponse | StatusResponse, HeartbeatHeaders]:
         return self._request("heartbeat", parameters={ "X-CHIV2-SERVER-BROWSER-KEY": x_chiv2_server_browser_key, "server_id": server_id, })
 
     def check_banned(self, *, ip: IPAddress) -> ClientResponse[BanStatusResponse | StatusResponse, CheckBannedHeaders]:
@@ -75,10 +75,10 @@ class AsyncClient(AsyncClientTransport):
     async def jwks(self) -> ClientResponse[JwksResponse | StatusResponse, JwksHeaders]:
         return await self._request("jwks", parameters={ })
 
-    async def issue_game_admission(self, *, game_admission_request: GameAdmissionRequest) -> ClientResponse[StatusResponse | GameAdmissionResponse | StatusResponse, IssueGameAdmissionHeaders]:
+    async def issue_game_admission(self, *, game_admission_request: GameAdmissionRequest) -> ClientResponse[StatusResponse | StatusResponse | GameAdmissionResponse | StatusResponse, IssueGameAdmissionHeaders]:
         return await self._request("issue_game_admission", parameters={ }, body=game_admission_request)
 
-    async def begin_game_join_challenge(self, *, game_join_challenge_request: GameJoinChallengeRequest) -> ClientResponse[StatusResponse | GameJoinChallengeResponse | StatusResponse, BeginGameJoinChallengeHeaders]:
+    async def begin_game_join_challenge(self, *, game_join_challenge_request: GameJoinChallengeRequest) -> ClientResponse[StatusResponse | StatusResponse | GameJoinChallengeResponse | StatusResponse, BeginGameJoinChallengeHeaders]:
         return await self._request("begin_game_join_challenge", parameters={ }, body=game_join_challenge_request)
 
     async def send_swagger(self) -> ClientResponse[str | StatusResponse, SendSwaggerHeaders]:
@@ -96,7 +96,7 @@ class AsyncClient(AsyncClientTransport):
     async def delete_server(self, *, x_chiv2_server_browser_key: str | Unset = UNSET, server_id: str) -> ClientResponse[StatusResponse | StatusResponse | StatusResponse | StatusResponse | StatusResponse, DeleteServerHeaders]:
         return await self._request("delete_server", parameters={ "X-CHIV2-SERVER-BROWSER-KEY": x_chiv2_server_browser_key, "server_id": server_id, })
 
-    async def heartbeat(self, *, x_chiv2_server_browser_key: str | Unset = UNSET, server_id: str) -> ClientResponse[StatusResponse | StatusResponse | StatusResponse | StatusResponse | UpdateResponse | StatusResponse, HeartbeatHeaders]:
+    async def heartbeat(self, *, x_chiv2_server_browser_key: str | Unset = UNSET, server_id: str) -> ClientResponse[StatusResponse | StatusResponse | StatusResponse | StatusResponse | StatusResponse | UpdateResponse | StatusResponse, HeartbeatHeaders]:
         return await self._request("heartbeat", parameters={ "X-CHIV2-SERVER-BROWSER-KEY": x_chiv2_server_browser_key, "server_id": server_id, })
 
     async def check_banned(self, *, ip: IPAddress) -> ClientResponse[BanStatusResponse | StatusResponse, CheckBannedHeaders]:

@@ -22,8 +22,9 @@ from server_browser_models.models.update_registered_server import UpdateRegister
 from server_browser_models.models.update_response import UpdateResponse
 from server_browser_models.models.verified_list_response import VerifiedListResponse
 from server_browser_server.apis.api_v1_api_base import BaseApiV1Api
-from server_browser_server.runtime import RequestContext
-from server_browser_fastapi.runtime import read_body, read_parameter, render_response
+from server_browser_server.runtime import ApiResponse, RequestContext
+from server_browser_models import response_headers
+from server_browser_fastapi.runtime import OperationThrottle, read_body, read_parameter, render_response
 
 def create_router(implementation: BaseApiV1Api) -> APIRouter:
     router = APIRouter()
@@ -34,19 +35,35 @@ def create_router(implementation: BaseApiV1Api) -> APIRouter:
         await run_in_threadpool(implementation.before_operation, context, "jwks")
         result = await run_in_threadpool(implementation.jwks, context)
         return render_response(result, "jwks")
+    throttle_issue_game_admission = OperationThrottle(5)
 
     @router.api_route("/api/v1/auth/token", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="issue_game_admission", response_model=None)
     async def issue_game_admission(request: Request) -> Response:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
         await run_in_threadpool(implementation.before_operation, context, "issue_game_admission")
+        retry_after = throttle_issue_game_admission.retry_after(context.client_ip)
+        if retry_after is not None:
+            return render_response(ApiResponse(
+                StatusResponse(status="rate_limited", message="Request limit exceeded"),
+                429,
+                headers=response_headers.IssueGameAdmissionHeaders(retry_after=retry_after),
+            ), "issue_game_admission")
         game_admission_request = GameAdmissionRequest.from_json(await read_body(request))
         result = await run_in_threadpool(implementation.issue_game_admission, context, game_admission_request=game_admission_request)
         return render_response(result, "issue_game_admission")
+    throttle_begin_game_join_challenge = OperationThrottle(5)
 
     @router.api_route("/api/v1/auth/challenge", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="begin_game_join_challenge", response_model=None)
     async def begin_game_join_challenge(request: Request) -> Response:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
         await run_in_threadpool(implementation.before_operation, context, "begin_game_join_challenge")
+        retry_after = throttle_begin_game_join_challenge.retry_after(context.client_ip)
+        if retry_after is not None:
+            return render_response(ApiResponse(
+                StatusResponse(status="rate_limited", message="Request limit exceeded"),
+                429,
+                headers=response_headers.BeginGameJoinChallengeHeaders(retry_after=retry_after),
+            ), "begin_game_join_challenge")
         game_join_challenge_request = GameJoinChallengeRequest.from_json(await read_body(request))
         result = await run_in_threadpool(implementation.begin_game_join_challenge, context, game_join_challenge_request=game_join_challenge_request)
         return render_response(result, "begin_game_join_challenge")
@@ -64,11 +81,19 @@ def create_router(implementation: BaseApiV1Api) -> APIRouter:
         await run_in_threadpool(implementation.before_operation, context, "get_servers")
         result = await run_in_threadpool(implementation.get_servers, context)
         return render_response(result, "get_servers")
+    throttle_register = OperationThrottle(5)
 
     @router.api_route("/api/v1/servers", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="register", response_model=None)
     async def register(request: Request) -> Response:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
         await run_in_threadpool(implementation.before_operation, context, "register")
+        retry_after = throttle_register.retry_after(context.client_ip)
+        if retry_after is not None:
+            return render_response(ApiResponse(
+                StatusResponse(status="rate_limited", message="Request limit exceeded"),
+                429,
+                headers=response_headers.RegisterHeaders(retry_after=retry_after),
+            ), "register")
         server_registration_request = ServerRegistrationRequest.from_json(await read_body(request))
         result = await run_in_threadpool(implementation.register, context, server_registration_request=server_registration_request)
         return render_response(result, "register")
@@ -91,11 +116,19 @@ def create_router(implementation: BaseApiV1Api) -> APIRouter:
         server_id = read_parameter("delete_server", "path", "server_id", request.path_params.get("server_id"))
         result = await run_in_threadpool(implementation.delete_server, context, x_chiv2_server_browser_key=x_chiv2_server_browser_key, server_id=server_id)
         return render_response(result, "delete_server")
+    throttle_heartbeat = OperationThrottle(60)
 
     @router.api_route("/api/v1/servers/{server_id}/heartbeat", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="heartbeat", response_model=None)
     async def heartbeat(request: Request) -> Response:
         context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
         await run_in_threadpool(implementation.before_operation, context, "heartbeat")
+        retry_after = throttle_heartbeat.retry_after(context.client_ip)
+        if retry_after is not None:
+            return render_response(ApiResponse(
+                StatusResponse(status="rate_limited", message="Request limit exceeded"),
+                429,
+                headers=response_headers.HeartbeatHeaders(retry_after=retry_after),
+            ), "heartbeat")
         x_chiv2_server_browser_key = read_parameter("heartbeat", "header", "X-CHIV2-SERVER-BROWSER-KEY", request.headers.get("X-CHIV2-SERVER-BROWSER-KEY"), application_validated=True)
         server_id = read_parameter("heartbeat", "path", "server_id", request.path_params.get("server_id"))
         result = await run_in_threadpool(implementation.heartbeat, context, x_chiv2_server_browser_key=x_chiv2_server_browser_key, server_id=server_id)
