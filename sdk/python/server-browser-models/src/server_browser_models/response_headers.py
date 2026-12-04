@@ -81,6 +81,14 @@ class RegisterHeaders(ResponseHeaders):
 
 
 @dataclass(frozen=True)
+class RegisterUnlistedHeaders(ResponseHeaders):
+    operation_id: ClassVar[str] = 'register_unlisted'
+    play_fab_validation: _models.PlayFabValidation | None = None
+    access_control_expose_headers: _models.PolicyExposure | None = None
+    retry_after: _builtins.int | None = None
+
+
+@dataclass(frozen=True)
 class UpdateHeaders(ResponseHeaders):
     operation_id: ClassVar[str] = 'update'
     play_fab_validation: _models.PlayFabValidation | None = None
@@ -179,7 +187,7 @@ class FrameworkResponseHeaders(ResponseHeaders):
     access_control_expose_headers: _models.PolicyExposure | None = None
 
 
-__all__ = ['JwksHeaders', 'IssueGameAdmissionHeaders', 'BeginGameJoinChallengeHeaders', 'SendSwaggerHeaders', 'GetServersHeaders', 'RegisterHeaders', 'UpdateHeaders', 'DeleteServerHeaders', 'HeartbeatHeaders', 'CheckBannedHeaders', 'GetBanListHeaders', 'AddToBanListHeaders', 'RemoveFromBanListHeaders', 'GetVerifiedListHeaders', 'AddToVerifiedListHeaders', 'RemoveFromVerifiedListHeaders', 'TbioGetServersHeaders', 'GetMotdHeaders', 'PlayfabClientMatchmakeHeaders', 'FrameworkResponseHeaders']
+__all__ = ['JwksHeaders', 'IssueGameAdmissionHeaders', 'BeginGameJoinChallengeHeaders', 'SendSwaggerHeaders', 'GetServersHeaders', 'RegisterHeaders', 'RegisterUnlistedHeaders', 'UpdateHeaders', 'DeleteServerHeaders', 'HeartbeatHeaders', 'CheckBannedHeaders', 'GetBanListHeaders', 'AddToBanListHeaders', 'RemoveFromBanListHeaders', 'GetVerifiedListHeaders', 'AddToVerifiedListHeaders', 'RemoveFromVerifiedListHeaders', 'TbioGetServersHeaders', 'GetMotdHeaders', 'PlayfabClientMatchmakeHeaders', 'FrameworkResponseHeaders']
 
 def encode(headers: ResponseHeaders, status: int, operation_id: str | None = None) -> dict[str, str]:
     """Validate typed server metadata and encode only status-declared fields."""
@@ -289,6 +297,12 @@ _ROUTES: dict[str, _RouteHeaders] = {
 
     }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '200': ('play_fab_validation', 'access_control_expose_headers')}),
     'register': _RouteHeaders(RegisterHeaders, {
+        'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
+        'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
+        'retry_after': _HeaderField('retry-after', 'integer', None, None, None),
+
+    }, {'default': ('play_fab_validation', 'access_control_expose_headers'), '400': ('play_fab_validation', 'access_control_expose_headers'), '429': ('play_fab_validation', 'access_control_expose_headers', 'retry_after'), '201': ('play_fab_validation', 'access_control_expose_headers')}),
+    'register_unlisted': _RouteHeaders(RegisterUnlistedHeaders, {
         'play_fab_validation': _HeaderField('x-playfab-validation', 'string', ('enabled', 'disabled'), _models.PlayFabValidation, 'enabled'),
         'access_control_expose_headers': _HeaderField('access-control-expose-headers', 'string', ('X-PlayFab-Validation',), _models.PolicyExposure, None),
         'retry_after': _HeaderField('retry-after', 'integer', None, None, None),

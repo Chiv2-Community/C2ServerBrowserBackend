@@ -21,7 +21,7 @@ from server_browser_backend.auth.signing import SigningKeys
 
 
 @pytest.fixture
-def joining(app, browser):
+def joining(app, browser, request):
     verifier = Mock(spec=PlayFabIdentityVerifier)
     verifier.verify.return_value = VerifiedGameIdentity("ABC123")
     signing = SigningKeys()
@@ -35,7 +35,7 @@ def joining(app, browser):
     browser.game_signing_keys = signing
     with TestClient(app, client=("198.51.100.1", 12345)) as client:
         registration = client.post(
-            "/api/v1/servers",
+            getattr(request, "param", "/api/v1/servers"),
             json={
                 "ports": {"game": 7777, "a2s": 7778, "ping": 7779},
                 "name": "test",
@@ -50,6 +50,17 @@ def joining(app, browser):
 
 
 SECRET = "s" * 43
+
+
+@pytest.mark.parametrize("joining", ["/api/v1/admission/servers"], indirect=True)
+def test_unlisted_audience_renews_without_becoming_discoverable(joining):
+    client, _, _, server, key = joining
+    heartbeat = client.post(f"/api/v1/servers/{server}/heartbeat", headers={"X-CHIV2-SERVER-BROWSER-KEY": key})
+    assert heartbeat.is_success
+    for listing in [client.get("/api/v1/servers"), client.post("/api/tbio/GetCurrentGames")]:
+        assert listing.is_success
+        assert server not in listing.text
+    assert begin(client).json()["server_id"] == server
 
 
 def test_offline_admission_without_verifier(monkeypatch, tmp_path):
@@ -254,6 +265,7 @@ def admission(client, challenge):
     )
 
 
+@pytest.mark.parametrize("joining", ["/api/v1/servers", "/api/v1/admission/servers"], indirect=True)
 def test_signed_admission_contains_only_verified_claims(joining):
     import time
 
@@ -276,6 +288,8 @@ def test_signed_admission_contains_only_verified_claims(joining):
         issuer="https://browser.example",
         audience=f"urn:unchained:server:{server}",
     )
+    with pytest.raises(jwt.InvalidAudienceError):
+        jwt.decode(token, public.key, algorithms=["RS256"], audience="urn:unchained:server:another")
     assert header["typ"] == "unchained-game-join+jwt"
     assert claims["purpose"] == "unchained.game-join" and claims["version"] == 2
     assert claims["sub"] == "ABC123"

@@ -53,6 +53,10 @@ class BaseApiV1Api(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def register_unlisted(self, request: RequestContext, *, server_registration_request: ServerRegistrationRequest) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[RegistrationResponse] | ApiResponse[StatusResponse]:
+        raise NotImplementedError
+
+    @abstractmethod
     def update(self, request: RequestContext, *, x_chiv2_server_browser_key: str | None, server_id: str, update_registered_server: UpdateRegisteredServer) -> ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[StatusResponse] | ApiResponse[UpdateResponse] | ApiResponse[StatusResponse]:
         raise NotImplementedError
 

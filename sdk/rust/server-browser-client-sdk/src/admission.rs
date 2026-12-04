@@ -97,6 +97,24 @@ fn canonical_uuid(value: &str) -> bool {
 }
 
 impl AdmissionVerifier {
+    /// Check issuer readiness before a server-specific audience is assigned.
+    /// This does not activate a lease or install trust for any destination.
+    ///
+    /// # Errors
+    /// Rejects untrusted issuers, unavailable responses and unusable key sets.
+    pub async fn check_issuer_keys(transport: &crate::HttpTransport) -> Result<(), AdmissionError> {
+        let config = transport.configuration();
+        if crate::playfab::trusted_backend(&config.base_path).as_deref() != Some(&config.base_path)
+        {
+            return Err(AdmissionError::Configuration);
+        }
+        let keys = Self::fetch_keys(&config.base_path, &config.client).await?;
+        if keys.keys.is_empty() {
+            return Err(AdmissionError::KeysUnavailable);
+        }
+        Self::decode_keys(keys).map(|_| ())
+    }
+
     /// Fetch and install this issuer's bounded JWKS without clearing replay state.
     /// Call after every registration/re-registration and periodically off-thread.
     ///

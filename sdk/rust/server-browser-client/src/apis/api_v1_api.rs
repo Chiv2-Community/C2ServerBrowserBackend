@@ -1043,6 +1043,93 @@ pub async fn register(
     }
 }
 
+pub type RegisterUnlistedResponse =
+    super::ApiResponse<models::RegistrationResponse, models::RegisterUnlistedHeaders>;
+/// Typed HTTP errors from [`register_unlisted`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RegisterUnlistedError {
+    Status400(models::StatusResponse),
+    Status429(models::StatusResponse),
+    DefaultResponse(models::StatusResponse),
+    UnknownValue(serde_json::Value),
+}
+
+/// Register an unlisted admission audience
+///
+/// Same lease, authentication, and capacity limits as listed servers. Never advertised in either server browser. Clients request tickets by destination.
+///
+/// # Errors
+/// Returns a transport, decoding, or declared HTTP error.
+pub async fn register_unlisted(
+    configuration: &configuration::Configuration,
+    server_registration_request: models::ServerRegistrationRequest,
+) -> Result<RegisterUnlistedResponse, Error<RegisterUnlistedError, models::RegisterUnlistedHeaders>>
+{
+    let p_body_server_registration_request = server_registration_request;
+    let uri_str = format!("{}/api/v1/admission/servers", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.json(&p_body_server_registration_request);
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+    let status = resp.status();
+    let raw_headers = resp.headers().clone();
+    let headers = models::RegisterUnlistedHeaders::from_headers(status.as_u16(), |wire| {
+        raw_headers
+            .get_all(wire)
+            .iter()
+            .map(|value| value.to_str())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default()
+    });
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = ContentType::from(content_type);
+    let content = resp.text().await?;
+
+    if status.is_success() {
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map(|body| RegisterUnlistedResponse { body, headers, raw_headers, status }).map_err(Error::from),
+            ContentType::Text => Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::RegistrationResponse`"))),
+            ContentType::Unsupported(unknown_type) => Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::RegistrationResponse`")))),
+        }
+    } else {
+        let entity = {
+            if status.as_u16() == 400 {
+                serde_json::from_str(&content)
+                    .ok()
+                    .map(RegisterUnlistedError::Status400)
+            } else if status.as_u16() == 429 {
+                serde_json::from_str(&content)
+                    .ok()
+                    .map(RegisterUnlistedError::Status429)
+            } else {
+                serde_json::from_str(&content)
+                    .map(RegisterUnlistedError::DefaultResponse)
+                    .or_else(|_| {
+                        serde_json::from_str(&content).map(RegisterUnlistedError::UnknownValue)
+                    })
+                    .ok()
+            }
+        };
+        Err(Error::ResponseError(Box::new(ResponseContent {
+            status,
+            content,
+            entity,
+            headers,
+            raw_headers,
+        })))
+    }
+}
+
 pub type RemoveFromBanListResponse =
     super::ApiResponse<models::BanListResponse, models::RemoveFromBanListHeaders>;
 /// Typed HTTP errors from [`remove_from_ban_list`].

@@ -97,6 +97,22 @@ def create_router(implementation: BaseApiV1Api) -> APIRouter:
         server_registration_request = ServerRegistrationRequest.from_json(await read_body(request))
         result = await run_in_threadpool(implementation.register, context, server_registration_request=server_registration_request)
         return render_response(result, "register")
+    throttle_register_unlisted = OperationThrottle(5)
+
+    @router.api_route("/api/v1/admission/servers", methods=["POST"] + (["HEAD"] if "POST" == "GET" else []), operation_id="register_unlisted", response_model=None)
+    async def register_unlisted(request: Request) -> Response:
+        context = RequestContext(client_ip=request.client.host if request.client is not None else "None")
+        await run_in_threadpool(implementation.before_operation, context, "register_unlisted")
+        retry_after = throttle_register_unlisted.retry_after(context.client_ip)
+        if retry_after is not None:
+            return render_response(ApiResponse(
+                StatusResponse(status="rate_limited", message="Request limit exceeded"),
+                429,
+                headers=response_headers.RegisterUnlistedHeaders(retry_after=retry_after),
+            ), "register_unlisted")
+        server_registration_request = ServerRegistrationRequest.from_json(await read_body(request))
+        result = await run_in_threadpool(implementation.register_unlisted, context, server_registration_request=server_registration_request)
+        return render_response(result, "register_unlisted")
 
     @router.api_route("/api/v1/servers/{server_id}", methods=["PUT"] + (["HEAD"] if "PUT" == "GET" else []), operation_id="update", response_model=None)
     async def update(request: Request) -> Response:
