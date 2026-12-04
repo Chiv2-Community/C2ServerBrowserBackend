@@ -60,6 +60,8 @@ async fn generated_client_against_python_backend() {
         32,
     );
     let registration = success(api::register(&config, request.clone()).await).body;
+    let private = success(api::register_unlisted(&config, request.clone()).await).body;
+    success(api::delete_server(&config, &private.key, &private.server.unique_id).await);
     assert_eq!(registration.server.name, request.name);
     assert!(serde_json::to_value(&registration.server)
         .unwrap()
