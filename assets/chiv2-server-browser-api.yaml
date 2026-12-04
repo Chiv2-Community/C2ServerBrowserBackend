@@ -150,7 +150,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServerListResponse'
-    post:
+    post: &ServerRegistration
       operationId: register
       x-requests-per-minute-per-ip: 5
       tags: [ApiV1]
@@ -189,6 +189,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegistrationResponse'
+  /api/v1/admission/servers:
+    post:
+      <<: *ServerRegistration
+      operationId: register_unlisted
+      summary: Register an unlisted admission audience
+      description: Same lease, authentication, and capacity limits as listed servers. Never advertised in either server browser. Clients request tickets by destination.
   /api/v1/servers/{server_id}:
     put:
       operationId: update

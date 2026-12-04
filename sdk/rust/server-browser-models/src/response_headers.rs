@@ -223,6 +223,38 @@ impl RegisterHeaders {
 }
 
 #[derive(Debug, Clone)]
+pub struct RegisterUnlistedHeaders {
+    pub play_fab_validation: Option<crate::PlayFabValidation>,
+    pub access_control_expose_headers: Option<crate::PolicyExposure>,
+    pub retry_after: Option<i64>,
+}
+impl RegisterUnlistedHeaders {
+    pub fn from_headers<'a, F>(status: u16, mut values: F) -> Self
+    where
+        F: FnMut(&str) -> Vec<&'a str>,
+    {
+        let _ = (&status, &mut values);
+        Self {
+            play_fab_validation: decode(
+                &values("x-playfab-validation"),
+                "string",
+                Some("\"enabled\""),
+            ),
+            access_control_expose_headers: decode(
+                &values("access-control-expose-headers"),
+                "string",
+                None,
+            ),
+            retry_after: if status == 429 {
+                decode(&values("retry-after"), "integer", None)
+            } else {
+                None
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct UpdateHeaders {
     pub play_fab_validation: Option<crate::PlayFabValidation>,
     pub access_control_expose_headers: Option<crate::PolicyExposure>,

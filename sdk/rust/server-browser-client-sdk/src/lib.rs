@@ -457,6 +457,9 @@ impl<T: RegistrationTransport, C: Clock> Registration<T, C> {
     ) -> Result<(), SdkError> {
         if let Some(admissions) = self.admissions.clone() {
             let _pause = registration_admission::PauseAdmissions(Arc::clone(&admissions.state));
+            if admissions.state.shared_keys.is_some() {
+                return self.run_registration(control, observe).await;
+            }
             tokio::select! {
                 result = self.run_registration(control, observe) => result,
                 () = admissions.refresh() => unreachable!(),

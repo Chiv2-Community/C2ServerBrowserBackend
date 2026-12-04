@@ -100,6 +100,15 @@ def test_all_generated_operations_round_trip(
                 )
                 assert registration.status == 201
                 assert isinstance(registration.body, RegistrationResponse)
+                private = await call(
+                    "register_unlisted",
+                    server_registration_request=ServerRegistrationRequest(
+                        name="private", description="", current_map="Map", player_count=0, max_players=32,
+                        ports=Chivalry2Ports(game=8887, ping=8888, a2s=8889),
+                    ),
+                )
+                assert private.status == 201
+                assert len((await call("get_servers")).body.servers) == 1
                 server_id = registration.body.server.unique_id
                 credentials = {
                     "server_id": server_id,
