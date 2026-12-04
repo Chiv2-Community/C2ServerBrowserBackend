@@ -25,6 +25,29 @@ fn probe() -> String {
     )
 }
 
+#[tokio::test]
+async fn issuer_refresh_before_registration_is_used_by_later_leases() {
+    use crate::admission::IssuerKeys;
+    let (issuer, server) = jwks_server(vec![200]);
+    let keys = Arc::new(IssuerKeys::new(&issuer).unwrap());
+    keys.refresh(&reqwest::Client::new()).await.unwrap();
+    let lease = AdmissionLease::with_issuer_keys(keys);
+    assert_eq!(lease.verify(&probe()), Err(AdmissionError::KeysUnavailable));
+    lease
+        .publish(
+            &issuer,
+            Some("18e532b1-6733-4b5a-9ffb-1cd7838bc7e4"),
+            Some(Instant::now() + Duration::from_secs(10)),
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        lease.verify(&probe()),
+        Err(AdmissionError::InvalidSignature)
+    );
+    server.join().unwrap();
+}
+
 fn attach(fixture: &mut Fixture, issuer: String) -> Arc<AdmissionLease> {
     let state = Arc::new(AdmissionLease::default());
     fixture.transport.uuid_ids.set(true);
