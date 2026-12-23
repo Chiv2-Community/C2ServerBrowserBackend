@@ -49,16 +49,16 @@ sequenceDiagram
     B->>B: Verify challenge lifetime and secret
     B->>P: Read public proof using independent verifier session
     P-->>B: Published account-control proof
-    B->>B: Match proof; recheck registration; consume challenge
+    B->>B: Match proof, recheck registration and consume challenge
     B-->>C: Version-2 RS256 admission, valid at most 60 seconds
     C->>P: Remove public proof and confirm cleanup
 
     C->>H: Native browser or direct-IP join with admission
     H->>H: PreLogin verifies signature, claims and lease without consuming
     H->>H: Login revalidates and atomically consumes jti before native login
-    H->>H: Native Login returns PlayerState; assign verified PlayFab ID
+    H->>H: Assign verified PlayFab ID to PlayerState returned by native Login
     H->>H: Restrict native inactive-state restoration to that account
-    H-->>C: Join accepted; authoritative PlayFab ID replicates
+    H-->>C: Accept join and replicate authoritative PlayFab ID
     Note over C,H: Client-originated ID changes and provider-token disclosure are blocked
 ```
 
