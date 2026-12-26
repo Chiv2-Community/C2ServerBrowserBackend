@@ -158,14 +158,13 @@ class ServerList:
 
             return secured_server.resource
 
-    def get_all(self, *, include_unlisted: bool = False) -> List[Server]:
-        """Return live listings; only lease management includes private entries."""
+    def get_all(self) -> List[Server]:
+        """Gets all registered servers that have not timed out."""
         with self.servers_mutex:
             current_time = datetime.now().timestamp()
             expired = self._process_heartbeat_timeouts(current_time)
             servers = [
                 secured_server.resource for secured_server in self.servers.values()
-                if include_unlisted or secured_server.resource.listed
             ]
         # Log outside the lock: a remote log sink must not block registry operations.
         self._log_expired(expired, current_time)

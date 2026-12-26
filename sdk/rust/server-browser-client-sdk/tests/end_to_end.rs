@@ -86,8 +86,7 @@ async fn registration_sdk_against_python_backend() {
         .is_empty());
 
     // The async driver coalesces updates and cancels without waiting a lease.
-    let mut registration =
-        Registration::new(transport.unlisted(), request, Policy::default()).unwrap();
+    let mut registration = Registration::new(transport, request, Policy::default()).unwrap();
     let control = RegistrationControl::default();
     let mut events = Vec::new();
     registration

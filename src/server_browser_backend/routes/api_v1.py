@@ -286,6 +286,7 @@ class BrowserApi(BaseApiV1Api):
                 [
                     self.policy.with_current_verification(server)
                     for server in self.server_list.get_all()
+                    if not server.unlisted
                 ],
                 include_ip=self.show_registered_ips(),
             )
@@ -429,7 +430,7 @@ class BrowserApi(BaseApiV1Api):
     ) -> ApiResponse[UpdateResponse] | ApiResponse[StatusResponse]:
         key = require_key(credential)
         existing = find(
-            self.server_list.get_all(include_unlisted=True), lambda server: server.unique_id == server_id
+            self.server_list.get_all(), lambda server: server.unique_id == server_id
         )
         if existing is None:
             logger.warning(

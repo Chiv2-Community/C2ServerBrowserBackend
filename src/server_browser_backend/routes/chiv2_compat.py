@@ -35,6 +35,7 @@ class CompatibilityApi(BaseChiv2CompatApi):
         servers = [
             self.policy.with_current_verification(server)
             for server in self.server_list.get_all()
+            if not server.unlisted
         ]
         data = server_list_data(servers, client_ip, name)
         return ApiResponse(TbioServerListResponse(success=True, data=data))
@@ -59,7 +60,7 @@ class CompatibilityApi(BaseChiv2CompatApi):
     def playfab_client_matchmake(self, request: RequestContext, matchmake_request: MatchmakeRequest) -> ApiResponse[PlayfabMatchmakeResponse] | ApiResponse[PlayfabErrorResponse]:
         client_ip = self.policy.get_and_validate_ip(request)
         server = self.server_list.get(matchmake_request.lobby_id)
-        if server is None or not server.listed:
+        if server is None or server.unlisted:
             return ApiResponse(PlayfabErrorResponse(
                 code=404, data={}, message="Lobby does not exist", params={}, success=False,
             ), 404)

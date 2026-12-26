@@ -28,7 +28,7 @@ class Server:
     max_players: int
     is_verified: bool
     mods: list[Mod]
-    listed: bool = True
+    unlisted: bool = False
 
     @staticmethod
     def create_after_registration(
@@ -49,7 +49,7 @@ class Server:
             max_players=registration.max_players,
             is_verified=False,
             mods=registration.mods,
-            listed=not registration.unlisted,
+            unlisted=registration.unlisted,
         )
 
     @staticmethod

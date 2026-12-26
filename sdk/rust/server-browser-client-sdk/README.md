@@ -3,10 +3,6 @@
 Handwritten lifecycle logic over `server-browser-client` protocol bindings.
 Generation does not modify this crate. There is no Python lifecycle SDK yet.
 
-`POST /api/v1/servers` lists servers by default (`unlisted: false`). Use
-`HttpTransport::unlisted()` to send `unlisted: true` for direct joins only.
-Upgrade the backend first. Older backends ignore the field and list the server.
-
 ```rust,no_run
 use server_browser_client_sdk::{
     models::{Chivalry2Ports, ServerRegistrationRequest},

@@ -24,13 +24,10 @@ impl RegistrationAdmissions {
                     self.state.pause();
                     return;
                 };
-                let keys = if self.state.shared_keys.is_none()
-                    && matches!(event, Ok(Event::Registered { .. }))
-                {
+                let keys = if matches!(event, Ok(Event::Registered { .. })) {
                     // Every registration fetches before publishing admission trust.
-                    AdmissionVerifier::fetch_keys(&self.issuer, &self.client)
+                    AdmissionVerifier::registration_keys(&self.issuer, id, &self.client)
                         .await
-                        .and_then(AdmissionVerifier::decode_keys)
                         .ok()
                 } else {
                     None

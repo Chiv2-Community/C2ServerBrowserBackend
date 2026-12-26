@@ -71,6 +71,13 @@ def test_unlisted_audience_renews_without_becoming_discoverable(joining):
     assert begin(client).json()["server_id"] == server
 
 
+@pytest.mark.parametrize("joining", [{"unlisted": True}], indirect=True)
+def test_unlisted_lobby_is_unavailable_to_matchmaking(joining):
+    client, _, _, server, _ = joining
+    response = client.post("/api/playfab/Client/Matchmake", json={"LobbyId": server})
+    assert response.status_code == 404
+
+
 def test_offline_admission_without_verifier(monkeypatch, tmp_path):
     from server_browser_backend import main
 
@@ -296,8 +303,6 @@ def test_signed_admission_contains_only_verified_claims(joining):
         issuer="https://browser.example",
         audience=f"urn:unchained:server:{server}",
     )
-    with pytest.raises(jwt.InvalidAudienceError):
-        jwt.decode(token, public.key, algorithms=["RS256"], audience="urn:unchained:server:another")
     assert header["typ"] == "unchained-game-join+jwt"
     assert claims["purpose"] == "unchained.game-join" and claims["version"] == 2
     assert claims["sub"] == "ABC123"

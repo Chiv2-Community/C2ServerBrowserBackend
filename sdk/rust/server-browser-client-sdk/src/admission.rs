@@ -12,7 +12,7 @@ use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use std::{
     collections::HashMap,
     fmt,
-    sync::{Arc, Mutex},
+    sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -53,65 +53,9 @@ impl std::error::Error for AdmissionError {}
 
 pub(crate) type KeySnapshot = HashMap<String, DecodingKey>;
 
-#[derive(Default)]
-struct Snapshot {
+struct State {
     keys: KeySnapshot,
     refreshed: Option<std::time::Instant>,
-}
-
-/// Signing keys shared by all admission audiences for one configured issuer.
-pub struct IssuerKeys {
-    issuer: String,
-    snapshot: Mutex<Snapshot>,
-    refresh_lock: tokio::sync::Mutex<()>,
-}
-
-impl fmt::Debug for IssuerKeys {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("IssuerKeys").finish_non_exhaustive()
-    }
-}
-
-impl IssuerKeys {
-    /// # Errors
-    /// Rejects invalid issuer URLs.
-    pub fn new(issuer: &str) -> Result<Self, AdmissionError> {
-        if issuer.len() > 2048
-            || issuer.ends_with('/')
-            || crate::playfab::trusted_backend_url(issuer).is_none()
-        {
-            return Err(AdmissionError::Configuration);
-        }
-        Ok(Self {
-            issuer: issuer.into(),
-            snapshot: Mutex::default(),
-            refresh_lock: tokio::sync::Mutex::new(()),
-        })
-    }
-
-    /// Replace the complete snapshot, serializing concurrent network refreshes.
-    /// # Errors
-    /// Failed fetches and invalid keys leave the previous snapshot untouched.
-    pub async fn refresh(&self, client: &reqwest::Client) -> Result<JwksResponse, AdmissionError> {
-        let _guard = self.refresh_lock.lock().await;
-        let jwks = AdmissionVerifier::fetch_keys(&self.issuer, client).await?;
-        self.install(AdmissionVerifier::decode_keys(jwks.clone())?)?;
-        Ok(jwks)
-    }
-
-    fn install(&self, keys: KeySnapshot) -> Result<(), AdmissionError> {
-        *self
-            .snapshot
-            .lock()
-            .map_err(|_| AdmissionError::KeysUnavailable)? = Snapshot {
-            keys,
-            refreshed: Some(std::time::Instant::now()),
-        };
-        Ok(())
-    }
-}
-
-struct State {
     consumed: HashMap<String, i64>,
 }
 
@@ -130,7 +74,7 @@ struct AdmissionHeader {
 /// Share one instance across all login paths for a registration. Key refreshes
 /// replace the entire snapshot atomically without clearing consumed admissions.
 pub struct AdmissionVerifier {
-    keys: Arc<IssuerKeys>,
+    issuer: String,
     validation: Validation,
     state: Mutex<State>,
 }
@@ -162,16 +106,24 @@ impl AdmissionVerifier {
         &self,
         client: &reqwest::Client,
     ) -> Result<JwksResponse, AdmissionError> {
-        self.keys.refresh(client).await
+        let keys = Self::fetch_keys(&self.issuer, client).await?;
+        self.replace_keys(keys.clone())?;
+        Ok(keys)
     }
 
-    pub(crate) async fn fetch_keys(
+    pub(crate) async fn registration_keys(
+        issuer: &str,
+        server_id: &str,
+        client: &reqwest::Client,
+    ) -> Result<KeySnapshot, AdmissionError> {
+        Self::validate_identity(issuer, server_id)?;
+        Self::decode_keys(Self::fetch_keys(issuer, client).await?)
+    }
+
+    async fn fetch_keys(
         issuer: &str,
         client: &reqwest::Client,
     ) -> Result<JwksResponse, AdmissionError> {
-        if crate::playfab::trusted_backend(issuer).as_deref() != Some(issuer) {
-            return Err(AdmissionError::Configuration);
-        }
         let url = format!("{issuer}/api/v1/auth/jwks.json");
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             let mut response = client
@@ -199,22 +151,23 @@ impl AdmissionVerifier {
         .map_err(|_| AdmissionError::KeysUnavailable)?
     }
 
+    fn validate_identity(issuer: &str, server_id: &str) -> Result<(), AdmissionError> {
+        if issuer.len() > 2048
+            || issuer.ends_with('/')
+            || crate::playfab::trusted_backend_url(issuer).is_none()
+            || !canonical_uuid(server_id)
+        {
+            return Err(AdmissionError::Configuration);
+        }
+        Ok(())
+    }
+
     /// Pin the configured backend issuer and this process's fresh registration.
     ///
     /// # Errors
     /// Rejects non-HTTPS issuers (except loopback HTTP) or malformed UUIDs.
     pub fn new(issuer: &str, server_id: &str) -> Result<Self, AdmissionError> {
-        Self::with_keys(issuer, server_id, Arc::new(IssuerKeys::new(issuer)?))
-    }
-
-    pub(crate) fn with_keys(
-        issuer: &str,
-        server_id: &str,
-        keys: Arc<IssuerKeys>,
-    ) -> Result<Self, AdmissionError> {
-        if keys.issuer != issuer || !canonical_uuid(server_id) {
-            return Err(AdmissionError::Configuration);
-        }
+        Self::validate_identity(issuer, server_id)?;
         let mut validation = Validation::new(Algorithm::RS256);
         validation.leeway = 0;
         validation.validate_nbf = true;
@@ -222,9 +175,11 @@ impl AdmissionVerifier {
         validation.set_audience(&[format!("urn:unchained:server:{server_id}")]);
         validation.set_required_spec_claims(&["iss", "aud", "sub", "exp", "nbf"]);
         Ok(Self {
-            keys,
+            issuer: issuer.to_owned(),
             validation,
             state: Mutex::new(State {
+                keys: HashMap::new(),
+                refreshed: None,
                 consumed: HashMap::new(),
             }),
         })
@@ -274,7 +229,14 @@ impl AdmissionVerifier {
     }
 
     pub(crate) fn install_keys(&self, keys: KeySnapshot) -> Result<(), AdmissionError> {
-        self.keys.install(keys)
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| AdmissionError::KeysUnavailable)?;
+        state.keys = keys;
+        state.refreshed = Some(std::time::Instant::now());
+        drop(state);
+        Ok(())
     }
 
     /// Authenticate an unspent admission without reserving or consuming it.
@@ -338,18 +300,17 @@ impl AdmissionVerifier {
         {
             return Err(AdmissionError::Rejected);
         }
-        let snapshot = self
-            .keys
-            .snapshot
+        let mut state = self
+            .state
             .lock()
             .map_err(|_| AdmissionError::KeysUnavailable)?;
-        if snapshot
+        if state
             .refreshed
             .is_none_or(|at| at.elapsed().as_secs() >= MAX_KEY_AGE)
         {
             return Err(AdmissionError::KeysUnavailable);
         }
-        let key = snapshot
+        let key = state
             .keys
             .get(&header.kid)
             .ok_or(AdmissionError::KeysUnavailable)?;
@@ -382,10 +343,6 @@ impl AdmissionVerifier {
         {
             return Err(AdmissionError::Rejected);
         }
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| AdmissionError::KeysUnavailable)?;
         state.consumed.retain(|_, expires| *expires > now);
         if state.consumed.contains_key(&claims.jti) {
             return Err(AdmissionError::Replay);
@@ -397,7 +354,6 @@ impl AdmissionVerifier {
             state.consumed.insert(claims.jti.clone(), claims.exp);
         }
         drop(state);
-        drop(snapshot);
         Ok(claims)
     }
 }

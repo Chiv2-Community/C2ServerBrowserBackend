@@ -271,7 +271,7 @@ fn unknown_revoked_stale_and_missing_keys_fail_closed() {
     verifier
         .replace_keys(JwksResponse::new(vec![keys().1.clone()]))
         .unwrap();
-    verifier.keys.snapshot.lock().unwrap().refreshed =
+    verifier.state.lock().unwrap().refreshed =
         std::time::Instant::now().checked_sub(std::time::Duration::from_secs(MAX_KEY_AGE));
     assert_eq!(
         verifier.consume_at(&token, now),

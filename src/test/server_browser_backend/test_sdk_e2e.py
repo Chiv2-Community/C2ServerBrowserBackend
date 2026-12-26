@@ -193,12 +193,6 @@ async def exercise_python(client, server, admin_key):
         server_registration_request=registration_request,
     )
     assert registration.server.name == registration_request.name
-    private = await call(
-        "register", models.RegistrationResponse, 201,
-        server_registration_request=registration_request.model_copy(update={"unlisted": True}),
-    )
-    await call("delete_server", models.StatusResponse, server_id=private.server.unique_id,
-               x_chiv2_server_browser_key=private.key)
     assert "ip_address" not in registration.server.model_dump()
     credentials = {
         "server_id": registration.server.unique_id,

@@ -1,6 +1,6 @@
 //! Registration-bound offline admission state. No network work runs during login.
 use crate::{
-    admission::{AdmissionError, AdmissionVerifier, IssuerKeys, KeySnapshot},
+    admission::{AdmissionError, AdmissionVerifier, KeySnapshot},
     models::{GameAdmissionClaims, JwksResponse},
 };
 use std::{
@@ -20,20 +20,9 @@ struct Lease {
 #[derive(Debug, Default)]
 pub struct AdmissionLease {
     lease: Mutex<Option<Lease>>,
-    pub(crate) shared_keys: Option<Arc<IssuerKeys>>,
 }
 
 impl AdmissionLease {
-    /// Use externally refreshed issuer keys across registration lifetimes.
-    /// A live registration is still required before checking any ticket.
-    #[must_use]
-    pub fn with_issuer_keys(keys: Arc<IssuerKeys>) -> Self {
-        Self {
-            shared_keys: Some(keys),
-            lease: Mutex::default(),
-        }
-    }
-
     /// Publish confirmed registration state; preserve replays for the same identity.
     ///
     /// # Errors
@@ -78,12 +67,7 @@ impl AdmissionLease {
             *lease = Some(Lease {
                 issuer: issuer.to_owned(),
                 server_id: server_id.to_owned(),
-                verifier: Arc::new(match &self.shared_keys {
-                    Some(keys) => {
-                        AdmissionVerifier::with_keys(issuer, server_id, Arc::clone(keys))?
-                    }
-                    None => AdmissionVerifier::new(issuer, server_id)?,
-                }),
+                verifier: Arc::new(AdmissionVerifier::new(issuer, server_id)?),
                 deadline,
             });
         }

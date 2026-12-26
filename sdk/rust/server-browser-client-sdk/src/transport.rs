@@ -65,7 +65,6 @@ pub trait RegistrationTransport: Sync {
 #[derive(Clone)]
 pub struct HttpTransport {
     configuration: Configuration,
-    unlisted: bool,
 }
 
 impl std::fmt::Debug for HttpTransport {
@@ -96,17 +95,7 @@ impl HttpTransport {
     /// Callers supplying a transport own its timeout, redirect and proxy policy.
     #[must_use]
     pub const fn from_configuration(configuration: Configuration) -> Self {
-        Self {
-            configuration,
-            unlisted: false,
-        }
-    }
-
-    /// Register an admission audience without publishing a browser listing.
-    #[must_use]
-    pub const fn unlisted(mut self) -> Self {
-        self.unlisted = true;
-        self
+        Self { configuration }
     }
 
     /// Borrow the generated client's configuration for other protocol operations.
@@ -143,11 +132,8 @@ fn failure_with_retry_after<E, H>(
 impl RegistrationTransport for HttpTransport {
     async fn register(
         &self,
-        mut request: ServerRegistrationRequest,
+        request: ServerRegistrationRequest,
     ) -> Result<RegistrationResponse, RequestFailure> {
-        if self.unlisted {
-            request.unlisted = Some(true);
-        }
         api::register(&self.configuration, request)
             .await
             .map(|response| response.body)
