@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ServerRegistrationRequest {
+    /// Hide this registration from both server browsers and matchmaking. Direct admission, lease renewal and quotas still apply.
+    #[serde(rename = "unlisted", skip_serializing_if = "Option::is_none")]
+    pub unlisted: Option<bool>,
     #[serde(rename = "ports")]
     pub ports: models::Chivalry2Ports,
     /// The name of the server
@@ -54,6 +57,7 @@ impl ServerRegistrationRequest {
         max_players: i32,
     ) -> Self {
         Self {
+            unlisted: None,
             ports,
             name,
             description,

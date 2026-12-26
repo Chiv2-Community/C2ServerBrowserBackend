@@ -21,7 +21,7 @@ from server_browser_backend.auth.signing import SigningKeys
 
 
 @pytest.fixture
-def joining(app, browser):
+def joining(app, browser, request):
     verifier = Mock(spec=PlayFabIdentityVerifier)
     verifier.verify.return_value = VerifiedGameIdentity("ABC123")
     signing = SigningKeys()
@@ -37,6 +37,7 @@ def joining(app, browser):
         registration = client.post(
             "/api/v1/servers",
             json={
+                **getattr(request, "param", {}),
                 "ports": {"game": 7777, "a2s": 7778, "ping": 7779},
                 "name": "test",
                 "description": "",
@@ -50,6 +51,31 @@ def joining(app, browser):
 
 
 SECRET = "s" * 43
+
+
+@pytest.mark.parametrize("joining", [{}, {"unlisted": False}], indirect=True)
+def test_registration_is_listed_by_default(joining):
+    client, _, _, server, _ = joining
+    response = client.get("/api/v1/servers")
+    assert [item["unique_id"] for item in response.json()["servers"]] == [server]
+
+
+@pytest.mark.parametrize("joining", [{"unlisted": True}], indirect=True)
+def test_unlisted_audience_renews_without_becoming_discoverable(joining):
+    client, _, _, server, key = joining
+    heartbeat = client.post(f"/api/v1/servers/{server}/heartbeat", headers={"X-CHIV2-SERVER-BROWSER-KEY": key})
+    assert heartbeat.is_success
+    for listing in [client.get("/api/v1/servers"), client.post("/api/tbio/GetCurrentGames")]:
+        assert listing.is_success
+        assert server not in listing.text
+    assert begin(client).json()["server_id"] == server
+
+
+@pytest.mark.parametrize("joining", [{"unlisted": True}], indirect=True)
+def test_unlisted_lobby_is_unavailable_to_matchmaking(joining):
+    client, _, _, server, _ = joining
+    response = client.post("/api/playfab/Client/Matchmake", json={"LobbyId": server})
+    assert response.status_code == 404
 
 
 def test_offline_admission_without_verifier(monkeypatch, tmp_path):
@@ -254,6 +280,7 @@ def admission(client, challenge):
     )
 
 
+@pytest.mark.parametrize("joining", [{}, {"unlisted": True}], indirect=True)
 def test_signed_admission_contains_only_verified_claims(joining):
     import time
 

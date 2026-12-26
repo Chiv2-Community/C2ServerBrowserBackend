@@ -1121,6 +1121,10 @@ components:
         - player_count
         - max_players
       properties:
+        unlisted:
+          type: boolean
+          default: false
+          description: Hide this registration from both server browsers and matchmaking. Direct admission, lease renewal and quotas still apply.
         ports:
           $ref: '#/components/schemas/Chivalry2Ports'
         name:
