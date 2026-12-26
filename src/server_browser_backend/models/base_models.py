@@ -33,7 +33,7 @@ class Server:
     @staticmethod
     def create_after_registration(
         registration: ServerRegistrationRequest, unique_id: str, ip_address: str,
-        last_heartbeat: float, *, listed: bool = True,
+        last_heartbeat: float,
     ) -> Server:
         return Server(
             unique_id=unique_id,
@@ -49,7 +49,7 @@ class Server:
             max_players=registration.max_players,
             is_verified=False,
             mods=registration.mods,
-            listed=listed,
+            listed=not registration.unlisted,
         )
 
     @staticmethod

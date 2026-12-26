@@ -29,9 +29,6 @@ class Client(ClientTransport):
     def register(self, *, server_registration_request: ServerRegistrationRequest) -> ClientResponse[StatusResponse | StatusResponse | RegistrationResponse | StatusResponse, RegisterHeaders]:
         return self._request("register", parameters={ }, body=server_registration_request)
 
-    def register_unlisted(self, *, server_registration_request: ServerRegistrationRequest) -> ClientResponse[StatusResponse | StatusResponse | RegistrationResponse | StatusResponse, RegisterUnlistedHeaders]:
-        return self._request("register_unlisted", parameters={ }, body=server_registration_request)
-
     def update(self, *, x_chiv2_server_browser_key: str | Unset = UNSET, server_id: str, update_registered_server: UpdateRegisteredServer) -> ClientResponse[StatusResponse | StatusResponse | StatusResponse | StatusResponse | UpdateResponse | StatusResponse, UpdateHeaders]:
         return self._request("update", parameters={ "X-CHIV2-SERVER-BROWSER-KEY": x_chiv2_server_browser_key, "server_id": server_id, }, body=update_registered_server)
 
@@ -92,9 +89,6 @@ class AsyncClient(AsyncClientTransport):
 
     async def register(self, *, server_registration_request: ServerRegistrationRequest) -> ClientResponse[StatusResponse | StatusResponse | RegistrationResponse | StatusResponse, RegisterHeaders]:
         return await self._request("register", parameters={ }, body=server_registration_request)
-
-    async def register_unlisted(self, *, server_registration_request: ServerRegistrationRequest) -> ClientResponse[StatusResponse | StatusResponse | RegistrationResponse | StatusResponse, RegisterUnlistedHeaders]:
-        return await self._request("register_unlisted", parameters={ }, body=server_registration_request)
 
     async def update(self, *, x_chiv2_server_browser_key: str | Unset = UNSET, server_id: str, update_registered_server: UpdateRegisteredServer) -> ClientResponse[StatusResponse | StatusResponse | StatusResponse | StatusResponse | UpdateResponse | StatusResponse, UpdateHeaders]:
         return await self._request("update", parameters={ "X-CHIV2-SERVER-BROWSER-KEY": x_chiv2_server_browser_key, "server_id": server_id, }, body=update_registered_server)

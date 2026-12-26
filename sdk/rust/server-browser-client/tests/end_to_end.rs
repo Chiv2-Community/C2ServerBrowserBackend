@@ -24,6 +24,16 @@ fn status_error<T, E: serde::Serialize, H>(result: Result<T, Error<E, H>>, expec
     }
 }
 
+async fn check_unlisted(config: &Configuration, mut request: ServerRegistrationRequest) {
+    request.unlisted = Some(true);
+    let private = success(api::register(config, request).await).body;
+    assert!(success(api::get_servers(config).await)
+        .body
+        .servers
+        .is_empty());
+    success(api::delete_server(config, &private.key, &private.server.unique_id).await);
+}
+
 #[tokio::test]
 #[ignore = "requires the local Python server; run uv run pytest -q src/test/server_browser_backend/test_sdk_e2e.py"]
 async fn generated_client_against_python_backend() {
@@ -59,9 +69,8 @@ async fn generated_client_against_python_backend() {
         1,
         32,
     );
+    check_unlisted(&config, request.clone()).await;
     let registration = success(api::register(&config, request.clone()).await).body;
-    let private = success(api::register_unlisted(&config, request.clone()).await).body;
-    success(api::delete_server(&config, &private.key, &private.server.unique_id).await);
     assert_eq!(registration.server.name, request.name);
     assert!(serde_json::to_value(&registration.server)
         .unwrap()

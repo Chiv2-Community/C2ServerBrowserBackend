@@ -143,13 +143,10 @@ fn failure_with_retry_after<E, H>(
 impl RegistrationTransport for HttpTransport {
     async fn register(
         &self,
-        request: ServerRegistrationRequest,
+        mut request: ServerRegistrationRequest,
     ) -> Result<RegistrationResponse, RequestFailure> {
         if self.unlisted {
-            return api::register_unlisted(&self.configuration, request)
-                .await
-                .map(|response| response.body)
-                .map_err(|error| failure_with_retry_after(error, |headers| headers.retry_after));
+            request.unlisted = Some(true);
         }
         api::register(&self.configuration, request)
             .await

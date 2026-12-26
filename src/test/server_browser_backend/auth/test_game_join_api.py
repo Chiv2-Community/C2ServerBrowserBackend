@@ -35,8 +35,9 @@ def joining(app, browser, request):
     browser.game_signing_keys = signing
     with TestClient(app, client=("198.51.100.1", 12345)) as client:
         registration = client.post(
-            getattr(request, "param", "/api/v1/servers"),
+            "/api/v1/servers",
             json={
+                **getattr(request, "param", {}),
                 "ports": {"game": 7777, "a2s": 7778, "ping": 7779},
                 "name": "test",
                 "description": "",
@@ -52,7 +53,14 @@ def joining(app, browser, request):
 SECRET = "s" * 43
 
 
-@pytest.mark.parametrize("joining", ["/api/v1/admission/servers"], indirect=True)
+@pytest.mark.parametrize("joining", [{}, {"unlisted": False}], indirect=True)
+def test_registration_is_listed_by_default(joining):
+    client, _, _, server, _ = joining
+    response = client.get("/api/v1/servers")
+    assert [item["unique_id"] for item in response.json()["servers"]] == [server]
+
+
+@pytest.mark.parametrize("joining", [{"unlisted": True}], indirect=True)
 def test_unlisted_audience_renews_without_becoming_discoverable(joining):
     client, _, _, server, key = joining
     heartbeat = client.post(f"/api/v1/servers/{server}/heartbeat", headers={"X-CHIV2-SERVER-BROWSER-KEY": key})
@@ -265,7 +273,7 @@ def admission(client, challenge):
     )
 
 
-@pytest.mark.parametrize("joining", ["/api/v1/servers", "/api/v1/admission/servers"], indirect=True)
+@pytest.mark.parametrize("joining", [{}, {"unlisted": True}], indirect=True)
 def test_signed_admission_contains_only_verified_claims(joining):
     import time
 

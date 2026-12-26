@@ -179,23 +179,12 @@ class BrowserApi(BaseApiV1Api):
         request: RequestContext,
         server_registration_request: ServerRegistrationRequest,
     ) -> ApiResponse[RegistrationResponse] | ApiResponse[StatusResponse]:
-        return self._register(request, server_registration_request, listed=True)
-
-    def register_unlisted(
-        self, request: RequestContext, server_registration_request: ServerRegistrationRequest,
-    ) -> ApiResponse[RegistrationResponse] | ApiResponse[StatusResponse]:
-        return self._register(request, server_registration_request, listed=False)
-
-    def _register(
-        self, request: RequestContext, server_registration_request: ServerRegistrationRequest, *, listed: bool,
-    ) -> ApiResponse[RegistrationResponse] | ApiResponse[StatusResponse]:
         try:
             server = Server.create_after_registration(
                 server_registration_request,
                 str(uuid4()),
                 get_ip(request),
                 datetime.now().timestamp(),
-                listed=listed,
             )
         except ValueError:
             logger.warning(
