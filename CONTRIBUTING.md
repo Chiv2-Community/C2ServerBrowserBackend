@@ -162,10 +162,13 @@ has not been exercised. Swagger content intentionally changes with the contract.
 All manifests use the same SemVer spelling; Python packaging normalizes
 `1.3.0-alpha.3` to `1.3.0a3` automatically.
 
+Check the current version. Choose **one** bump: for a prerelease counter,
+use `uv run --locked bump-my-version bump number` (e.g. alpha.3 → alpha.4).
+For an explicit version, set `NEXT_VERSION` to the intended new SemVer first:
+
 ```bash
-uv run bump-my-version bump number   # alpha.3 -> alpha.4
-# Or select a version, including a stable release:
-uv run bump-my-version bump --new-version 1.3.0
+uv run --locked bump-my-version show current_version
+uv run --locked bump-my-version bump --new-version "${NEXT_VERSION:?Set NEXT_VERSION first}"
 uv lock
 uv lock --directory mock
 cargo update --workspace --manifest-path sdk/rust/Cargo.toml
@@ -230,13 +233,20 @@ The workflow authenticates with the built-in `GITHUB_TOKEN` using
 allow the workflow to create packages. After the first publish, set the package
 visibility to public in its GitHub package settings to allow anonymous pulls.
 
-After the workflow is merged into `main`, tag the desired release commit:
+After the version and lock changes land on `main`, confirm that the checked-out
+commit is the tested release commit and that the printed version is the intended one:
 
 ```bash
 git switch main
 git pull --ff-only origin main
-git tag v1.3.0-alpha.3
-git push origin refs/tags/v1.3.0-alpha.3
+version=$(uv run --locked bump-my-version show current_version)
+echo "$version"
+```
+
+Create and push only that new tag:
+
+```bash
+git tag "v${version:?Check the release version first}" && git push origin "refs/tags/v$version"
 ```
 
 Use a new version for each release. Do not publish packages or images locally.
