@@ -37,9 +37,10 @@ than top-level scripts. See its [README](../sdk/python/server-browser-codegen/RE
 ## Models
 
 ```python
-from server_browser_models.models import LoginRequest
+from server_browser_models.models import Chivalry2Ports
 
-request = LoginRequest.from_json({"token": "eos-token"})
+ports = Chivalry2Ports.from_json({"game": 7777, "ping": 3075, "a2s": 7071})
+assert ports.game == 7777
 ```
 
 There is one generated model implementation, shared by both transports. Strict

@@ -1,12 +1,34 @@
 # Server browser backend
 
-This is a FastAPI server with OAS-generated models, interfaces, and routes.
-The contract is [here](./assets/chiv2-server-browser-api.yaml).
+This FastAPI service lists live Chivalry 2 community servers and can issue
+signed tickets for players joining them. The [OpenAPI contract](assets/chiv2-server-browser-api.yaml)
+defines the models, interfaces and routes.
 
 Reusable SDKs live under [`sdk/<language>/`](sdk/README.md). The backend owns
 their generation and release artifacts; consumers pin SDK versions or commits.
 
-## Running the server 
+## Try the browser locally
+
+From the repository root, use [uv](https://docs.astral.sh/uv/) to start a
+development instance on loopback. This checks listings without provisioning
+a verifier, running the game or issuing admission tickets.
+
+```sh
+UVICORN_HOST=127.0.0.1 uv run --locked --python 3.12 server-browser --admission-mode disabled
+```
+
+Wait for Uvicorn to start. From a second terminal:
+
+```sh
+curl -fsS http://127.0.0.1:8080/api/v1/servers
+```
+
+A fresh instance returns `{"servers":[]}`. [Run the mock host](mock/README.md)
+to register sample servers and check heartbeats. If port 8080 is busy, set
+`UVICORN_PORT=18081` alongside `UVICORN_HOST` and use that port in both the
+request and the mock command. Stop each process with Ctrl+C.
+
+## Running the server
 
 Follow [Server setup](docs/server-setup.md) to choose an admission mode, provision
 the verifier, and start the backend. The [authentication scheme](docs/unchained-authentication.md)
@@ -20,17 +42,18 @@ exporting `GAME_JOIN_AUDIENCE`.
 ### Docker
 
 For the default verified mode, [provision the verifier in Docker](docs/server-setup.md#containers).
-Replace `https://browser.example` below with your backend URL.
+Replace `https://browser.example` below with your backend URL. Export a
+private `ADMIN_KEY` in your shell first. This example publishes the backend
+on loopback for a reverse proxy on the same host.
 
-```
-HOST_CONFIG_DIR=$(pwd)/config
-docker run \
-  -p 8080:8080 \
-  -e ADMIN_KEY='YOUR_SECRET_KEY_FOR_MANAGING_BANS' \
+```sh
+docker run --name server-browser \
+  -p 127.0.0.1:8080:8080 \
+  -e ADMIN_KEY \
   -e CONFIG_DIR='/config' \
   -e STEAM_SESSION_FILE='/config/verifier-session.json' \
   -e UVICORN_WORKERS=1 \
-  -v $HOST_CONFIG_DIR:/config \
+  -v "$PWD/config:/config" \
   -it \
   ghcr.io/chiv2-community/c2serverbrowserbackend:latest \
   --game-join-audience https://browser.example
@@ -38,6 +61,7 @@ docker run \
 
 The server can be configured using environment variables:
 - `ADMIN_KEY`: The key used for administrative actions (e.g. banning).
+  If unset, the server generates a process-local key and does not disclose it.
   Empty or non-ASCII keys fail startup. Use a long, randomly generated ASCII key.
 - `TRUSTED_PROXY_CIDRS`: Comma-separated proxy IPs/CIDRs allowed to supply
   `X-Forwarded-*`. Defaults to `127.0.0.1/32,::1/128`; empty disables trust.
@@ -46,7 +70,7 @@ The server can be configured using environment variables:
 - `MAX_REGISTERED_SERVERS`: Global registration cap; defaults to 1,024.
 - `MAX_REGISTERED_SERVERS_PER_IP`: Per-source-IP registration cap; defaults to 16.
   Both caps must be positive integers. Hosts sharing a public IP share its cap.
-- `CONFIG_DIR`: The directory where configuration files are stored (e.g. `allow_list.txt`, `ban_list.txt`).
+- `CONFIG_DIR`: Directory for `verified_list.txt`, `ban_list.txt` and `playfab_ban_list.txt`.
 - `STEAM_SESSION_FILE`: Private, writable credential file shared by QR login and
   the server. Defaults to `$CONFIG_DIR/verifier-session.json`.
 - `UVICORN_HOST`: Listener address (default: `0.0.0.0`).
@@ -82,7 +106,7 @@ at least 15 characters; longer IPv6 addresses are not truncated.
 Follow the service's startup, HTTP access, and application logs with:
 
 ```bash
-docker compose logs --tail=100 -f server-browser
+docker logs --tail 100 -f server-browser
 ```
 
 Application logs use INFO for startup, registrations, accepted updates/heartbeats,
@@ -152,16 +176,11 @@ replacement, the change is already active but crash durability is uncertain;
 read back the list before retrying. Keep policy files in a private directory,
 and do not run independent writers or multiple backend workers against them.
 
-### UV
-This is a [uv](https://docs.astral.sh/uv/) project, and as such dependencies are managed via `uv`.
+## Development
 
-For a local server browser without admission tickets, run `./run.sh --admission-mode disabled`.
-Run `./run.sh --help` for all admission options.
-
-Tests can be run via `./ci.sh`
-
-The API is OpenAPI-first. Models, API interfaces, and FastAPI bindings are generated
-into a separate uv workspace package. See [API development](CONTRIBUTING.md#api-development)
-for generation, interface implementation, and multi-package builds.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for publishing instructions.
+Use `uv run --locked server-browser --help` for admission options and
+`DEBUG_MODE=true uv run --locked pytest` for backend tests. `./ci.sh` also
+checks generated code, types, Python distributions and Rust packages.
+See [API development](CONTRIBUTING.md#api-development) before changing the
+contract, [Python packages](docs/python-packaging.md) for SDK examples and
+[publishing](CONTRIBUTING.md#publishing) for coordinated releases.

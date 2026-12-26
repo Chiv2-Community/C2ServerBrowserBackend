@@ -24,9 +24,14 @@ once** before provisioning a verifier session.
 
 ### Terminal QR login
 
-Choose a credential file and run the interactive login command:
+Use a private, writable directory owned by the account running the backend.
+Stored sessions use POSIX permissions and file locking. Use Linux, WSL with
+a Linux filesystem, or [a container](#containers). Run login and the backend
+as the same user. From the repository root:
 
 ```sh
+mkdir -p config
+chmod 700 config
 export STEAM_SESSION_FILE="$PWD/config/verifier-session.json"
 uv run --locked server-browser-login
 ```
@@ -85,13 +90,13 @@ or renewal. Re-run the QR command if Steam revokes the refresh token.
 To run only the server browser without PlayFab-backed game admission:
 
 ```sh
-./run.sh --admission-mode disabled
+UVICORN_HOST=127.0.0.1 ./run.sh --admission-mode disabled
 ```
 
 For a local test that needs signed tickets without PlayFab:
 
 ```sh
-./run.sh --admission-mode self-signed --game-join-audience http://127.0.0.1:8080
+UVICORN_HOST=127.0.0.1 ./run.sh --admission-mode self-signed --game-join-audience http://127.0.0.1:8080
 ```
 
 Use the same issuer URL on the test client and host. Never configure public
@@ -103,6 +108,7 @@ Bootstrap using the same image and configuration volume as the server:
 
 ```sh
 mkdir -p config
+chmod 700 config
 docker run --rm -it \
   -e STEAM_SESSION_FILE=/config/verifier-session.json \
   -v "$PWD/config:/config" \
