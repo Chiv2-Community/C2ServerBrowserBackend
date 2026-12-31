@@ -1,4 +1,4 @@
-name: Publish Docker image
+name: Publish Docker image and GitHub Release
 
 on:
   push:
@@ -12,7 +12,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
@@ -94,3 +94,26 @@ jobs:
             org.opencontainers.image.revision=${{ steps.version.outputs.revision }}
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
           tags: ${{ steps.version.outputs.tags }}
+
+      - name: Publish SDKs and OpenAPI contract
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          assets=(dist/*.whl dist/*.tar.gz sdk/rust/target/package/*.crate assets/chiv2-server-browser-api.yaml)
+          if release=$(gh release view "$RELEASE_TAG" --json assets,isDraft); then
+            # Resume interrupted uploads without replacing published files.
+            for file in "${assets[@]}"; do
+              if ! jq -e --arg name "${file##*/}" 'any(.assets[]; .name == $name and .state == "uploaded")' <<< "$release" >/dev/null; then
+                gh release upload "$RELEASE_TAG" "$file"
+              fi
+            done
+            if jq -e '.isDraft' <<< "$release" >/dev/null; then
+              gh release edit "$RELEASE_TAG" --draft=false
+            fi
+          else
+            flags=(--verify-tag --generate-notes)
+            if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$RELEASE_TAG" "${flags[@]}" "${assets[@]}"
+          fi

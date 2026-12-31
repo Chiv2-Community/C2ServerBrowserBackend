@@ -1,9 +1,9 @@
 [project]
 name = "server-browser-server"
-version = "1.4.0"
+version = "1.4.1"
 description = "Generated framework-neutral server browser handler interfaces"
 requires-python = ">=3.10"
-dependencies = ["server-browser-models==1.4.0"]
+dependencies = ["server-browser-models==1.4.1"]
 
 [build-system]
 requires = ["hatchling"]

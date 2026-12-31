@@ -92,9 +92,9 @@ archives to `sdk/rust/target/package/`.
 
 CI tests both languages, builds Python wheels/sdists, exercises the Rust client
 and lifecycle SDK against local Uvicorn, and runs verified Cargo workspace
-packaging. Rust uses the pinned 1.93.0 toolchain. Publishing a GitHub Release
-attaches Python artifacts, all three Rust `.crate` archives and the authoritative
-OAS. This does not publish to PyPI or crates.io and does not create a release.
+packaging. Rust uses the pinned 1.93.0 toolchain. Pushing a version tag creates
+a GitHub Release with Python artifacts, all three Rust `.crate` archives and
+the authoritative OpenAPI contract. Packages are distributed through GitHub.
 
 The permanent E2E suite runs generated Python sync/async clients, generated Rust
 bindings and the Rust lifecycle SDK against the real Python application:

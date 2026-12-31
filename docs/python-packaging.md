@@ -25,8 +25,8 @@ prerelease, then refresh lockfiles and release together
 ([versioning](../CONTRIBUTING.md#publishing)).
 Package-index name ownership has not been established, and no PyPI
 publication is configured. Build artifacts are usable without package-index
-publication. Publishing a GitHub Release attaches the wheels, sdists, and
-authoritative OpenAPI YAML; no new release is created by these changes.
+publication. Pushing a version tag creates a GitHub Release with the wheels,
+sdists, and authoritative OpenAPI YAML.
 
 The codegen project is a root development dependency, not a runtime dependency.
 Its version is synchronized with the runtime packages. Run `uv run server-browser-codegen`

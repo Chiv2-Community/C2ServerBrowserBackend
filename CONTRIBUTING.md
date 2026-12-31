@@ -192,10 +192,10 @@ manifests, or uv executable; startup invokes the installed Uvicorn directly.
 CI and tag workflows retain all six wheels and sdists, all three Rust `.crate` archives,
 and authoritative OpenAPI YAML in the `sdk-distributions-and-contract` artifact. This
 makes the contract available to non-Python tooling without another package.
-Publishing a GitHub Release triggers `.github/workflows/release-packages.yml`,
-which checks out its tag, validates all packages, and attaches the wheels,
-sdists, Rust archives, and authoritative YAML to that release. It does not create releases or
-overwrite existing assets. No package-index publication is configured; verify
+Pushing a version tag publishes the Docker image and creates a GitHub Release
+with the same wheels, sdists, Rust archives, and authoritative YAML. Prerelease
+tags create GitHub prereleases. Rerunning the workflow fills in missing assets
+without overwriting published files. No package-index publication is configured; verify
 name ownership before adding it. Distributions share the coordinated version and
 exact internal dependency constraints described above.
 The development-only codegen tool owns the pinned

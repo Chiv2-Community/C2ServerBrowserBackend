@@ -1,9 +1,9 @@
 [project]
 name = "server-browser-fastapi"
-version = "1.4.0"
+version = "1.4.1"
 description = "Generated FastAPI adapter for server browser interfaces"
 requires-python = ">=3.10"
-dependencies = ["server-browser-server==1.4.0", "server-browser-models==1.4.0", "fastapi>=0.115,<1", "anyio>=4,<5"]
+dependencies = ["server-browser-server==1.4.1", "server-browser-models==1.4.1", "fastapi>=0.115,<1", "anyio>=4,<5"]
 
 [build-system]
 requires = ["hatchling"]
